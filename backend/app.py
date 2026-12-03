@@ -1553,6 +1553,10 @@ def clear_draft(ticket_no: str):
             print(f"[Draft] Cleared submitted file for {ticket}")
         except Exception as e:
             print(f"[Draft] Error deleting {sub_path}: {e}")
+    try:
+        gas_sync.clear_draft_in_drive(ticket, async_mode=True)
+    except Exception as ge:
+        print(f"[Draft] GAS clear notice: {ge}")
     return {"ok": True, "message": f"Draft for {ticket} cleared"}
 
 @app.get("/api/reports/load-draft/{ticket_no}")
@@ -1675,6 +1679,8 @@ class SubmitPayload(BaseModel):
     generate_forms: Optional[List[str]] = None
 
     form_instances: Optional[List[Dict[str, Any]]] = None
+
+    preview_only: Optional[bool] = False
 
 
 
@@ -2344,31 +2350,27 @@ def submit_and_generate(payload: SubmitPayload):
 
 
 
-    # Save final report state
+    # Save final report state & sync to Google Sheets ONLY when NOT in preview_only mode
+    if not payload.preview_only:
+        data["_generated_files"] = generated_files
+        data["_updated_at"] = data["_submitted_at"]
+        sub_path = os.path.join(REPORTS_DIR, f"{ticket}_submitted.json")
+        with open(sub_path, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
 
-    data["_generated_files"] = generated_files
-
-    data["_updated_at"] = data["_submitted_at"]
-
-    sub_path = os.path.join(REPORTS_DIR, f"{ticket}_submitted.json")
-
-    with open(sub_path, "w", encoding="utf-8") as f:
-
-        json.dump(data, f, ensure_ascii=False, indent=2)
-
-
-
-    # Sync to Google Sheets & Google Drive in background (Hybrid Database)
-    try:
-        final_pdf_path = None
-        if "ALL_MERGED" in generated_files:
-            merged_filename = os.path.basename(generated_files["ALL_MERGED"])
-            possible_path = os.path.join(ticket_out_dir, merged_filename)
-            if os.path.exists(possible_path):
-                final_pdf_path = possible_path
-        gas_sync.sync_to_google_sheet(ticket, data, pdf_path=final_pdf_path, async_mode=True)
-    except Exception as ge:
-        print(f"[GAS] Auto-sync notification: {ge}")
+        # Sync to Google Sheets & Google Drive in background (Hybrid Database)
+        try:
+            final_pdf_path = None
+            if "ALL_MERGED" in generated_files:
+                merged_filename = os.path.basename(generated_files["ALL_MERGED"])
+                possible_path = os.path.join(ticket_out_dir, merged_filename)
+                if os.path.exists(possible_path):
+                    final_pdf_path = possible_path
+            gas_sync.sync_to_google_sheet(ticket, data, pdf_path=final_pdf_path, async_mode=True)
+        except Exception as ge:
+            print(f"[GAS] Auto-sync notification: {ge}")
+    else:
+        print(f"[Preview] Generated preview PDF(s) for {ticket} without modifying submitted state or Google Sheets")
 
     return {
 
@@ -2719,7 +2721,17 @@ async def update_photo_meta(ticket_no: str, payload: Dict[str, Any] = Body(...))
 
             f.write(str(payload.get("recommended") or ""))
 
-
+    # Sync updated photo metadata, covers, and recommended to Google Drive permanently
+    try:
+        gas_sync.sync_photo_meta_to_drive(
+            ticket,
+            photos_meta=updated_photos,
+            covers=payload.get("covers"),
+            recommended=payload.get("recommended"),
+            async_mode=True
+        )
+    except Exception as ge:
+        print(f"[PhotoMeta] GAS sync notice: {ge}")
 
     return {"ok": True}
 
@@ -2745,6 +2757,17 @@ def get_photo_covers(ticket_no: str):
 
             pass
 
+    # Fallback: hydrate from Google Drive if Render disk was reset
+    bundle = gas_sync.fetch_photos_bundle_from_drive(ticket)
+    if bundle and bundle.get("covers"):
+        try:
+            os.makedirs(os.path.dirname(covers_file), exist_ok=True)
+            with open(covers_file, "w", encoding="utf-8") as cf:
+                json.dump(bundle["covers"], cf, ensure_ascii=False, indent=2)
+        except Exception:
+            pass
+        return bundle["covers"]
+
     return []
 
 
@@ -2768,6 +2791,16 @@ def get_photo_recommended(ticket_no: str):
         except:
 
             pass
+
+    bundle = gas_sync.fetch_photos_bundle_from_drive(ticket)
+    if bundle and bundle.get("recommended"):
+        try:
+            os.makedirs(os.path.dirname(rec_file), exist_ok=True)
+            with open(rec_file, "w", encoding="utf-8") as rf:
+                rf.write(str(bundle["recommended"]))
+        except Exception:
+            pass
+        return {"recommended": str(bundle["recommended"]).strip()}
 
     return {"recommended": ""}
 
@@ -2803,33 +2836,43 @@ async def upload_photo(
 
 
 
-    file_ext = os.path.splitext(file.filename)[1] or ".jpg"
+    orig_ext = (os.path.splitext(file.filename or "")[1] or ".jpg").lower()
+    # Always store normalized photos as .jpg (handles iPhone .heic/.heif seamlessly)
+    file_ext = ".jpg" if orig_ext in [".heic", ".heif", ".jpeg", ".jpg", ".png", ".webp", ""] else orig_ext
 
     photo_id = f"photo_{int(datetime.now().timestamp())}_{uuid.uuid4().hex[:6]}"
 
     saved_filename = f"{photo_id}{file_ext}"
 
     saved_path = os.path.join(ticket_photos_dir, saved_filename)
+    temp_raw_path = os.path.join(ticket_photos_dir, f"{photo_id}_raw{orig_ext or '.bin'}")
 
-
-
-    with open(saved_path, "wb") as buffer:
-
+    with open(temp_raw_path, "wb") as buffer:
         shutil.copyfileobj(file.file, buffer)
 
-    # Auto-optimize uploaded photo to prevent giant files & OOM
+    # Auto-optimize uploaded photo (with iPhone HEIC/HEIF support) to prevent giant files & OOM
     try:
+        try:
+            import pillow_heif
+            pillow_heif.register_heif_opener()
+        except ImportError:
+            pass
         from PIL import Image, ImageOps
-        with Image.open(saved_path) as img:
+        with Image.open(temp_raw_path) as img:
             img = ImageOps.exif_transpose(img)
             max_dim = 1600
             if max(img.size) > max_dim:
                 img.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
-            if img.mode in ("RGBA", "P"):
+            if img.mode not in ("RGB",):
                 img = img.convert("RGB")
             img.save(saved_path, "JPEG", quality=85, optimize=True)
+        try:
+            os.remove(temp_raw_path)
+        except Exception:
+            pass
     except Exception as ie:
         print(f"[PhotoUpload] Auto-optimize warning: {ie}")
+        shutil.move(temp_raw_path, saved_path)
 
 
 
@@ -2881,7 +2924,11 @@ async def upload_photo(
 
         json.dump(photos_meta, f, ensure_ascii=False, indent=2)
 
-
+    # Permanent cloud backup to Google Drive (survives Render restarts & enables cross-device Photo Report editing)
+    try:
+        gas_sync.upload_photo_to_drive(ticket, saved_filename, saved_path, photos_meta=photos_meta, async_mode=True)
+    except Exception as ge:
+        print(f"[PhotoUpload] GAS backup notice: {ge}")
 
     return {"ok": True, "photo": photo_entry}
 
@@ -2903,11 +2950,31 @@ def get_ticket_photos(ticket_no: str):
 
             with open(meta_file, "r", encoding="utf-8") as f:
 
-                return json.load(f)
+                loaded = json.load(f)
+                if isinstance(loaded, list) and len(loaded) > 0:
+                    return loaded
 
         except:
 
             pass
+
+    # Fallback: restore photo list (plus covers & recommended) from Google Drive if Render disk was reset
+    bundle = gas_sync.fetch_photos_bundle_from_drive(ticket)
+    if bundle and isinstance(bundle.get("photos"), list) and len(bundle["photos"]) > 0:
+        ticket_dir = os.path.join(PHOTOS_DIR, ticket)
+        os.makedirs(ticket_dir, exist_ok=True)
+        try:
+            with open(os.path.join(ticket_dir, "photos.json"), "w", encoding="utf-8") as pf:
+                json.dump(bundle["photos"], pf, ensure_ascii=False, indent=2)
+            if bundle.get("covers"):
+                with open(os.path.join(ticket_dir, "covers.json"), "w", encoding="utf-8") as cf:
+                    json.dump(bundle["covers"], cf, ensure_ascii=False, indent=2)
+            if bundle.get("recommended"):
+                with open(os.path.join(ticket_dir, "recommended.txt"), "w", encoding="utf-8") as rf:
+                    rf.write(str(bundle["recommended"]))
+        except Exception:
+            pass
+        return bundle["photos"]
 
     return []
 
@@ -2920,6 +2987,12 @@ def view_photo(ticket_no: str, filename: str):
     file_path = os.path.join(PHOTOS_DIR, ticket_no, filename)
     if not os.path.exists(file_path):
         file_path = os.path.join(DATA_DIR, "photos", ticket_no, filename)
+
+    if not os.path.exists(file_path):
+        # Transparently hydrate missing photo from Google Drive on-demand!
+        restore_target = os.path.join(PHOTOS_DIR, ticket_no, filename)
+        if gas_sync.restore_photo_file_from_drive(ticket_no, filename, restore_target):
+            file_path = restore_target
 
     if not os.path.exists(file_path):
 
@@ -2950,6 +3023,7 @@ def delete_photo(ticket_no: str, photo_id: str):
             remaining = []
 
             deleted = False
+            deleted_filename = ""
 
             for p in photos_meta:
 
@@ -2957,7 +3031,8 @@ def delete_photo(ticket_no: str, photo_id: str):
 
                     # Remove file from disk
 
-                    fpath = os.path.join(ticket_photos_dir, p.get("filename", ""))
+                    deleted_filename = p.get("filename", "")
+                    fpath = os.path.join(ticket_photos_dir, deleted_filename)
 
                     if os.path.exists(fpath):
 
@@ -2972,6 +3047,12 @@ def delete_photo(ticket_no: str, photo_id: str):
             with open(meta_file, "w", encoding="utf-8") as f:
 
                 json.dump(remaining, f, ensure_ascii=False, indent=2)
+
+            if deleted and deleted_filename:
+                try:
+                    gas_sync.delete_photo_from_drive(ticket, deleted_filename, photos_meta=remaining, async_mode=True)
+                except Exception as ge:
+                    print(f"[PhotoDelete] GAS delete notice: {ge}")
 
             return {"ok": True, "deleted": deleted}
 

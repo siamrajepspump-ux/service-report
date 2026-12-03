@@ -165,3 +165,156 @@ def test_gas_connection(webapp_url: str) -> Dict[str, Any]:
         return {"ok": False, "status_code": resp.status_code, "text": resp.text[:200]}
     except Exception as e:
         return {"ok": False, "error": str(e)}
+
+
+# =============================================================================
+# PERMANENT CLOUD SYNC: PHOTO REPORT PHOTOS, METADATA & DRAFT CLEANUP
+# =============================================================================
+
+def _post_gas_action(payload: Dict[str, Any], async_mode: bool = True, timeout: int = 45) -> Dict[str, Any]:
+    cfg = get_gas_config()
+    if not cfg.get("enabled") or not cfg.get("webapp_url"):
+        return {"ok": False, "skipped": True}
+
+    url = cfg["webapp_url"]
+    action = payload.get("action", "unknown")
+    ticket = payload.get("ticket_no") or payload.get("request_no") or ""
+
+    def _run():
+        try:
+            resp = requests.post(url, json=payload, timeout=timeout, allow_redirects=True)
+            if resp.status_code == 200:
+                try:
+                    res = resp.json()
+                    print(f"[GAS:{action}] OK for {ticket}: {str(res)[:160]}")
+                    return res
+                except Exception:
+                    return {"ok": True}
+            print(f"[GAS:{action}] HTTP {resp.status_code} for {ticket}")
+            return {"ok": False, "status_code": resp.status_code}
+        except Exception as e:
+            print(f"[GAS:{action}] Error for {ticket}: {e}")
+            return {"ok": False, "error": str(e)}
+
+    if async_mode:
+        t = threading.Thread(target=_run, daemon=True)
+        t.start()
+        return {"ok": True, "async": True}
+    return _run()
+
+
+def upload_photo_to_drive(ticket_no: str, filename: str, file_path: str, photos_meta: Optional[list] = None, async_mode: bool = True) -> Dict[str, Any]:
+    """Backup an uploaded Photo Report JPEG to Google Drive so it survives Render restarts & works cross-device."""
+    if not file_path or not os.path.exists(file_path):
+        return {"ok": False, "error": "Local photo file missing"}
+    try:
+        with open(file_path, "rb") as f:
+            b64 = base64.b64encode(f.read()).decode("utf-8")
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+
+    clean_meta = None
+    if isinstance(photos_meta, list):
+        clean_meta = [
+            {k: v for k, v in p.items() if k not in ("base64", "data_url", "dataUrl")} if isinstance(p, dict) else p
+            for p in photos_meta
+        ]
+
+    payload = {
+        "action": "upload_photo",
+        "ticket_no": ticket_no.strip(),
+        "filename": filename,
+        "image_base64": b64,
+        "photos_meta": clean_meta
+    }
+    return _post_gas_action(payload, async_mode=async_mode, timeout=60)
+
+
+def sync_photo_meta_to_drive(ticket_no: str, photos_meta: Optional[list] = None, covers: Optional[Any] = None, recommended: Optional[str] = None, async_mode: bool = True) -> Dict[str, Any]:
+    """Sync Photo Report captions, order, covers, and recommendations to Google Drive."""
+    clean_meta = None
+    if isinstance(photos_meta, list):
+        clean_meta = [
+            {k: v for k, v in p.items() if k not in ("base64", "data_url", "dataUrl")} if isinstance(p, dict) else p
+            for p in photos_meta
+        ]
+    payload: Dict[str, Any] = {
+        "action": "save_photo_meta",
+        "ticket_no": ticket_no.strip(),
+    }
+    if clean_meta is not None:
+        payload["photos_meta"] = clean_meta
+    if covers is not None:
+        payload["covers"] = covers
+    if recommended is not None:
+        payload["recommended"] = recommended
+    return _post_gas_action(payload, async_mode=async_mode, timeout=30)
+
+
+def delete_photo_from_drive(ticket_no: str, filename: str, photos_meta: Optional[list] = None, async_mode: bool = True) -> Dict[str, Any]:
+    """Delete a removed photo from Google Drive folder and update metadata."""
+    clean_meta = None
+    if isinstance(photos_meta, list):
+        clean_meta = [
+            {k: v for k, v in p.items() if k not in ("base64", "data_url", "dataUrl")} if isinstance(p, dict) else p
+            for p in photos_meta
+        ]
+    payload = {
+        "action": "delete_photo",
+        "ticket_no": ticket_no.strip(),
+        "filename": filename,
+        "photos_meta": clean_meta
+    }
+    return _post_gas_action(payload, async_mode=async_mode, timeout=30)
+
+
+def clear_draft_in_drive(ticket_no: str, async_mode: bool = True) -> Dict[str, Any]:
+    """Trash the saved draft JSON in Google Drive when user explicitly clears all forms."""
+    payload = {
+        "action": "clear_draft",
+        "ticket_no": ticket_no.strip()
+    }
+    return _post_gas_action(payload, async_mode=async_mode, timeout=20)
+
+
+def fetch_photos_bundle_from_drive(ticket_no: str) -> Optional[Dict[str, Any]]:
+    """Fetch photo metadata, covers, and recommended text for a ticket from Google Drive."""
+    cfg = get_gas_config()
+    if not cfg.get("enabled") or not cfg.get("webapp_url"):
+        return None
+    try:
+        url = cfg["webapp_url"]
+        resp = requests.get(f"{url}?action=get_photos&ticket_no={ticket_no.strip()}", timeout=20, allow_redirects=True)
+        if resp.status_code == 200:
+            data = resp.json()
+            if isinstance(data, dict) and data.get("ok") and "photos" in data:
+                return data
+    except Exception as e:
+        print(f"[GAS:get_photos] Notice for {ticket_no}: {e}")
+    return None
+
+
+def restore_photo_file_from_drive(ticket_no: str, filename: str, target_path: str) -> bool:
+    """Download a missing photo JPEG from Google Drive and save it to target_path on local disk."""
+    cfg = get_gas_config()
+    if not cfg.get("enabled") or not cfg.get("webapp_url"):
+        return False
+    try:
+        url = cfg["webapp_url"]
+        resp = requests.get(
+            f"{url}?action=get_photo_data&ticket_no={ticket_no.strip()}&filename={filename}",
+            timeout=25,
+            allow_redirects=True
+        )
+        if resp.status_code == 200:
+            data = resp.json()
+            if isinstance(data, dict) and data.get("ok") and data.get("base64"):
+                raw_bytes = base64.b64decode(data["base64"])
+                os.makedirs(os.path.dirname(target_path), exist_ok=True)
+                with open(target_path, "wb") as f:
+                    f.write(raw_bytes)
+                print(f"[GAS:get_photo_data] Restored {ticket_no}/{filename} ({len(raw_bytes)} bytes) from Google Drive")
+                return True
+    except Exception as e:
+        print(f"[GAS:get_photo_data] Notice for {ticket_no}/{filename}: {e}")
+    return False

@@ -6049,7 +6049,14 @@ function applyDraftData(d) {
 // =============================================================================
 
 async function compressImageFile(file, maxDimension = 1600, quality = 0.82) {
-  if (!file || !file.type || !file.type.startsWith("image/") || file.size < 350 * 1024) {
+  if (!file) return file;
+  const fname = (file.name || "").toLowerCase();
+  const isHeic = fname.endsWith(".heic") || fname.endsWith(".heif") || (file.type || "").toLowerCase().includes("heic") || (file.type || "").toLowerCase().includes("heif");
+  if (isHeic) {
+    // Let backend convert iPhone HEIC/HEIF -> optimized JPEG via pillow-heif
+    return file;
+  }
+  if (!file.type || !file.type.startsWith("image/") || file.size < 350 * 1024) {
     return file;
   }
   return new Promise((resolve) => {
@@ -6235,16 +6242,20 @@ async function handlePhotoUpload(files) {
       console.warn("Client compression warning:", ce);
     }
 
-    // Capture base64 / dataUrl backup so local photo can ALWAYS render in PDF even if offline
+    // Capture base64 / dataUrl backup for standard browser-renderable images (skip raw HEIC since backend converts to JPEG)
+    const upName = (fileToUpload.name || "").toLowerCase();
+    const isHeicFile = upName.endsWith(".heic") || upName.endsWith(".heif") || (fileToUpload.type || "").toLowerCase().includes("heic") || (fileToUpload.type || "").toLowerCase().includes("heif");
     let dataUrlBackup = "";
-    try {
-      dataUrlBackup = await new Promise((res) => {
-        const fr = new FileReader();
-        fr.onload = (ev) => res(ev.target.result);
-        fr.onerror = () => res("");
-        fr.readAsDataURL(fileToUpload);
-      });
-    } catch (_) {}
+    if (!isHeicFile) {
+      try {
+        dataUrlBackup = await new Promise((res) => {
+          const fr = new FileReader();
+          fr.onload = (ev) => res(ev.target.result);
+          fr.onerror = () => res("");
+          fr.readAsDataURL(fileToUpload);
+        });
+      } catch (_) {}
+    }
 
     const formData = new FormData();
     formData.append("ticket_no", ticketNo);
@@ -8451,7 +8462,9 @@ async function previewCurrentActiveForm() {
 
         generate_forms: [activeInst.code],
 
-        form_instances: [activeInst]
+        form_instances: [activeInst],
+
+        preview_only: true
 
       })
 
@@ -8527,7 +8540,9 @@ async function previewFullPackagePdf() {
 
         generate_forms: state.packageInstances.map(i => i.code),
 
-        form_instances: state.packageInstances
+        form_instances: state.packageInstances,
+
+        preview_only: true
 
       })
 
@@ -8680,7 +8695,9 @@ async function submitAndGenerate() {
 
         generate_forms: state.packageInstances.map(i => i.code),
 
-        form_instances: state.packageInstances
+        form_instances: state.packageInstances,
+
+        preview_only: false
 
       })
 

@@ -1201,6 +1201,22 @@ class IsoPdfEngine:
                             if os.path.exists(found_p) and os.path.isfile(found_p):
                                 return found_p, b64
 
+        # Cloud fallback: restore missing photo from Google Drive (GAS v2.0 permanent photo storage)
+        if not b64 and check_fns:
+            try:
+                from backend import gas_sync as _gs
+            except ImportError:
+                try:
+                    import gas_sync as _gs
+                except ImportError:
+                    _gs = None
+            if _gs is not None and hasattr(_gs, "restore_photo_file_from_drive"):
+                for c_fn in check_fns:
+                    for c_t in check_tickets:
+                        restore_path = os.path.join(PHOTOS_DIR, c_t, c_fn)
+                        if _gs.restore_photo_file_from_drive(c_t, c_fn, restore_path):
+                            return restore_path, b64
+
         return None, b64
 
     def generate_photo_report(self, data: Dict[str, Any], photos: List[Dict[str, Any]], output_path: str) -> str:

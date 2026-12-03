@@ -2582,7 +2582,12 @@ def download_pdf(ticket_no: str, filename: str):
         download_filename = f"SERVICE_REPORT_{ticket}{cust_suffix}.pdf"
 
     media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" if filename.endswith(".xlsx") else "application/pdf"
-    return FileResponse(file_path, media_type=media_type, filename=download_filename, content_disposition_type="inline")
+    no_cache_headers = {
+        "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+        "Pragma": "no-cache",
+        "Expires": "0"
+    }
+    return FileResponse(file_path, media_type=media_type, filename=download_filename, content_disposition_type="inline", headers=no_cache_headers)
 
 
 

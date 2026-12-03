@@ -8878,7 +8878,8 @@ function renderPdfLinks(ticketNo, files) {
 // =============================================================================
 
 function openPdfModal(title, url) {
-  const safeUrl = encodeURI(url);
+  const sep = url.includes("?") ? "&" : "?";
+  const safeUrl = encodeURI(url) + `${sep}_t=${Date.now()}`;
   const titleEl = document.getElementById("pdfModalTitle");
   if (titleEl) titleEl.innerText = title;
 

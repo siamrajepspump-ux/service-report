@@ -107,7 +107,20 @@ const state = {
 
 
 
-// 8 Standard items for FM-EPS-22 Check Report
+function appendProblemTag(inputId, tag) {
+  const el = document.getElementById(inputId);
+  if (!el) return;
+  const cur = el.value.trim();
+  if (!cur) {
+    el.value = tag;
+  } else if (!cur.includes(tag)) {
+    el.value = cur + ", " + tag;
+  }
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+  if (typeof saveCurrentActiveInstanceData === "function") saveCurrentActiveInstanceData();
+}
+
+// 8 Standard items for FM-EPS-22 Check Report (Rev.06, 04/01/70)
 
 const VISUAL_ITEMS = [
 
@@ -117,15 +130,15 @@ const VISUAL_ITEMS = [
 
   "3. ระดับของน้ำมันหล่อลื่น (Lubrication oil level)",
 
-  "4. ทดสอบการหมุนของปั๊มด้วยมือ (Pump rotation by hand)",
+  "4. สภาพทั่วไปของจารบี (Greasing condition)",
 
-  "5. การขันแน่นของท่อดูด (Suction pipe fastening)",
+  "5. ทดสอบการหมุนของปั๊มด้วยมือ (Pump rotation by hand)",
 
-  "6. การขันแน่นของท่อจ่าย (Discharge pipe fastening)",
+  "6. สภาพทั่วไปของ coupling (Coupling condition)",
 
-  "7. สภาพทั่วไปของ coupling (Coupling condition)",
+  "7. สภาพของหน้าแปลนด้านดูด (Suction Flange Condition)",
 
-  "8. สภาพทั่วไปของจาระบี (Greasing condition)"
+  "8. สภาพของหน้าแปลนด้านจ่าย (Discharge Flange Condition)"
 
 ];
 
@@ -316,6 +329,10 @@ const TECH_FIELD_CONFIG = [
   { id: "insp_tech_final", placeholder: "➕ เพิ่มช่างตรวจส่งมอบ..." },
   { id: "insp_approve_incoming", placeholder: "➕ เลือกผู้อนุมัติรับเข้า (ไพศาล / สนั่น)...", isApprover: true },
   { id: "insp_approve_final", placeholder: "➕ เลือกผู้อนุมัติส่งมอบ (ไพศาล / สนั่น)...", isApprover: true },
+  { id: "parts_incoming_tech", placeholder: "➕ เลือกช่างตรวจรับเข้า..." },
+  { id: "parts_final_tech", placeholder: "➕ เลือกช่างตรวจส่งมอบ..." },
+  { id: "parts_incoming_approve", placeholder: "➕ เลือกผู้อนุมัติ (ไพศาล / สนั่น)...", isApprover: true },
+  { id: "parts_final_approve", placeholder: "➕ เลือกผู้อนุมัติ (ไพศาล / สนั่น)...", isApprover: true },
   { id: "parts_receiver_name", placeholder: "➕ เพิ่มผู้รับงาน / ช่าง..." },
   { id: "photo_reported_by", placeholder: "➕ เพิ่มวิศวกร/ช่างผู้จัดทำ..." }
 ];
@@ -2064,6 +2081,18 @@ function saveCurrentActiveInstanceData(skipAutoSchedule = false) {
 
       approve_final_name: document.getElementById("insp_approve_final")?.value || "",
 
+      insp_incoming_req_no: document.getElementById("insp_incoming_req_no")?.value || "",
+
+      insp_final_req_no: document.getElementById("insp_final_req_no")?.value || "",
+
+      insp_incoming_date: document.getElementById("insp_incoming_date")?.value || "",
+
+      insp_final_date: document.getElementById("insp_final_date")?.value || "",
+
+      insp_approve_incoming_date: document.getElementById("insp_approve_incoming_date")?.value || "",
+
+      insp_approve_final_date: document.getElementById("insp_approve_final_date")?.value || "",
+
       brand: sheetBrand,
 
       model: sheetModel || state.currentInspModel || inspModelInput || "",
@@ -2137,6 +2166,30 @@ function saveCurrentActiveInstanceData(skipAutoSchedule = false) {
       delivery_date: document.getElementById("parts_delivery_date")?.value || "",
 
       test_pump_note: document.getElementById("parts_test_pump_note")?.value || "",
+
+      parts_incoming_report: document.getElementById("parts_incoming_report")?.value || "",
+
+      parts_final_report: document.getElementById("parts_final_report")?.value || "",
+
+      parts_incoming_req_no: document.getElementById("parts_incoming_req_no")?.value || "",
+
+      parts_final_req_no: document.getElementById("parts_final_req_no")?.value || "",
+
+      parts_incoming_tech: document.getElementById("parts_incoming_tech")?.value || "",
+
+      parts_incoming_date: document.getElementById("parts_incoming_date")?.value || "",
+
+      parts_incoming_approve: document.getElementById("parts_incoming_approve")?.value || "",
+
+      parts_incoming_approve_date: document.getElementById("parts_incoming_approve_date")?.value || "",
+
+      parts_final_tech: document.getElementById("parts_final_tech")?.value || "",
+
+      parts_final_date: document.getElementById("parts_final_date")?.value || "",
+
+      parts_final_approve: document.getElementById("parts_final_approve")?.value || "",
+
+      parts_final_approve_date: document.getElementById("parts_final_approve_date")?.value || "",
 
       show_prices: document.getElementById("toggleShowPrices")?.checked || false,
 
@@ -2280,6 +2333,7 @@ function saveCurrentActiveInstanceData(skipAutoSchedule = false) {
       return { item, status: selected, remark, note };
     });
     activeInst.data.visual_checklist = visList;
+    activeInst.data.cr_subjects = Array.from(document.querySelectorAll('input[name="cr_subject"]:checked')).map(c => c.value);
 
     // Alignment
     activeInst.data.alignment = {
@@ -2295,6 +2349,7 @@ function saveCurrentActiveInstanceData(skipAutoSchedule = false) {
         "180": document.getElementById("al_c_x_180")?.value || "",
         "270": document.getElementById("al_c_x_270")?.value || ""
       },
+      check_dbse: document.getElementById("al_c_dbse")?.value || "",
       reset_radial: {
         "0": document.getElementById("al_r_r_0")?.value || "",
         "90": document.getElementById("al_r_r_90")?.value || "",
@@ -2307,6 +2362,7 @@ function saveCurrentActiveInstanceData(skipAutoSchedule = false) {
         "180": document.getElementById("al_r_x_180")?.value || "",
         "270": document.getElementById("al_r_x_270")?.value || ""
       },
+      reset_dbse: document.getElementById("al_r_dbse")?.value || "",
       sv_gauge: document.getElementById("al_sv_gauge")?.value || "",
       note: document.getElementById("al_note")?.value || ""
     };
@@ -2414,6 +2470,9 @@ function saveCurrentActiveInstanceData(skipAutoSchedule = false) {
       service_subjects: subjects,
       subject_other: document.getElementById("sr_subject_other")?.value || "",
       problem_ticks: problems,
+      problem_pump: document.getElementById("sr_problem_pump")?.value || "",
+      problem_motor: document.getElementById("sr_problem_motor")?.value || "",
+      problem_coupling: document.getElementById("sr_problem_coupling")?.value || "",
       problem_etc: document.getElementById("sr_problem_etc")?.value || "",
       cause: document.getElementById("sr_cause")?.value || "",
       cause_ref_check: document.getElementById("sr_cause_ref_check")?.checked || false,
@@ -2848,7 +2907,24 @@ function loadInstanceDataIntoDom(inst) {
         if (typeof syncTechField === "function") syncTechField("insp_approve_final", "");
       }
 
+      const defInspReq = state.currentTicket?.TicketNo || document.getElementById("sr_request_no")?.value || "";
+      const todayInspIso = new Date().toISOString().split("T")[0];
+      if (document.getElementById("insp_incoming_req_no")) document.getElementById("insp_incoming_req_no").value = inst.data.insp_incoming_req_no !== undefined ? inst.data.insp_incoming_req_no : defInspReq;
+      if (document.getElementById("insp_final_req_no")) document.getElementById("insp_final_req_no").value = inst.data.insp_final_req_no || "";
+      if (document.getElementById("insp_incoming_date")) document.getElementById("insp_incoming_date").value = inst.data.insp_incoming_date || todayInspIso;
+      if (document.getElementById("insp_final_date")) document.getElementById("insp_final_date").value = inst.data.insp_final_date || "";
+      if (document.getElementById("insp_approve_incoming_date")) document.getElementById("insp_approve_incoming_date").value = inst.data.insp_approve_incoming_date || "";
+      if (document.getElementById("insp_approve_final_date")) document.getElementById("insp_approve_final_date").value = inst.data.insp_approve_final_date || "";
+
     } else {
+      const defInspReq = state.currentTicket?.TicketNo || document.getElementById("sr_request_no")?.value || "";
+      const todayInspIso = new Date().toISOString().split("T")[0];
+      if (document.getElementById("insp_incoming_req_no")) document.getElementById("insp_incoming_req_no").value = inst.data?.insp_incoming_req_no || defInspReq;
+      if (document.getElementById("insp_final_req_no")) document.getElementById("insp_final_req_no").value = inst.data?.insp_final_req_no || "";
+      if (document.getElementById("insp_incoming_date")) document.getElementById("insp_incoming_date").value = inst.data?.insp_incoming_date || todayInspIso;
+      if (document.getElementById("insp_final_date")) document.getElementById("insp_final_date").value = inst.data?.insp_final_date || "";
+      if (document.getElementById("insp_approve_incoming_date")) document.getElementById("insp_approve_incoming_date").value = inst.data?.insp_approve_incoming_date || "";
+      if (document.getElementById("insp_approve_final_date")) document.getElementById("insp_approve_final_date").value = inst.data?.insp_approve_final_date || "";
 
       // Clean inputs for fresh instance - default to '-' as requested by technician
 
@@ -3069,6 +3145,23 @@ function loadInstanceDataIntoDom(inst) {
 
       if (inst.data.test_pump_note) document.getElementById("parts_test_pump_note").value = inst.data.test_pump_note;
 
+      // FM-EPS-25 Rev.07 Incoming / Final reports & sign-offs
+      const defReqNo = state.currentTicket?.TicketNo || document.getElementById("sr_request_no")?.value || "";
+      if (document.getElementById("parts_incoming_report")) document.getElementById("parts_incoming_report").value = inst.data.parts_incoming_report || inst.data.test_pump_note || "";
+      if (document.getElementById("parts_final_report")) document.getElementById("parts_final_report").value = inst.data.parts_final_report || "";
+      if (document.getElementById("parts_incoming_req_no")) document.getElementById("parts_incoming_req_no").value = inst.data.parts_incoming_req_no !== undefined ? inst.data.parts_incoming_req_no : defReqNo;
+      if (document.getElementById("parts_final_req_no")) document.getElementById("parts_final_req_no").value = inst.data.parts_final_req_no || "";
+      if (typeof syncTechField === "function") {
+        syncTechField("parts_incoming_tech", inst.data.parts_incoming_tech || inst.data.receiver_name || "");
+        syncTechField("parts_final_tech", inst.data.parts_final_tech || "");
+        syncTechField("parts_incoming_approve", inst.data.parts_incoming_approve || "");
+        syncTechField("parts_final_approve", inst.data.parts_final_approve || "");
+      }
+      if (document.getElementById("parts_incoming_date")) document.getElementById("parts_incoming_date").value = inst.data.parts_incoming_date || inst.data.receive_date || todayIso;
+      if (document.getElementById("parts_incoming_approve_date")) document.getElementById("parts_incoming_approve_date").value = inst.data.parts_incoming_approve_date || "";
+      if (document.getElementById("parts_final_date")) document.getElementById("parts_final_date").value = inst.data.parts_final_date || "";
+      if (document.getElementById("parts_final_approve_date")) document.getElementById("parts_final_approve_date").value = inst.data.parts_final_approve_date || "";
+
       if (document.getElementById("toggleShowPrices") && inst.data.show_prices !== undefined) {
 
         document.getElementById("toggleShowPrices").checked = inst.data.show_prices;
@@ -3076,6 +3169,18 @@ function loadInstanceDataIntoDom(inst) {
       }
 
     } else {
+      const defReqNo = state.currentTicket?.TicketNo || document.getElementById("sr_request_no")?.value || "";
+      if (document.getElementById("parts_incoming_req_no")) document.getElementById("parts_incoming_req_no").value = inst.data?.parts_incoming_req_no || defReqNo;
+      if (document.getElementById("parts_incoming_date")) document.getElementById("parts_incoming_date").value = inst.data?.parts_incoming_date || todayIso;
+      if (document.getElementById("parts_incoming_report")) document.getElementById("parts_incoming_report").value = inst.data?.parts_incoming_report || "";
+      if (document.getElementById("parts_final_report")) document.getElementById("parts_final_report").value = inst.data?.parts_final_report || "";
+      if (document.getElementById("parts_final_req_no")) document.getElementById("parts_final_req_no").value = inst.data?.parts_final_req_no || "";
+      if (typeof syncTechField === "function") {
+        syncTechField("parts_incoming_tech", inst.data?.parts_incoming_tech || "");
+        syncTechField("parts_final_tech", inst.data?.parts_final_tech || "");
+        syncTechField("parts_incoming_approve", inst.data?.parts_incoming_approve || "");
+        syncTechField("parts_final_approve", inst.data?.parts_final_approve || "");
+      }
 
       if (!inst.data) {
 
@@ -3173,11 +3278,19 @@ function loadInstanceDataIntoDom(inst) {
         document.getElementById("cr_recommendation").value = inst.data.recommendation || "";
       }
 
+      // Service Subjects (FM-EPS-22 Rev.06)
+      const crSubjs = Array.isArray(inst.data?.cr_subjects) ? inst.data.cr_subjects : [];
+      document.querySelectorAll('input[name="cr_subject"]').forEach(cb => {
+        cb.checked = crSubjs.includes(cb.value);
+      });
+
       // Alignment
       const alData = inst.data?.alignment || state.loadedReportData?.alignment;
       if (alData) {
         if (document.getElementById("al_sv_gauge")) document.getElementById("al_sv_gauge").value = alData.sv_gauge || "";
         if (document.getElementById("al_note")) document.getElementById("al_note").value = alData.note || "";
+        if (document.getElementById("al_c_dbse")) document.getElementById("al_c_dbse").value = alData.check_dbse || "";
+        if (document.getElementById("al_r_dbse")) document.getElementById("al_r_dbse").value = alData.reset_dbse || "";
         ['0', '90', '180', '270'].forEach(deg => {
           if (alData.check_radial && document.getElementById(`al_c_r_${deg}`)) document.getElementById(`al_c_r_${deg}`).value = alData.check_radial[deg] || "";
           if (alData.check_x && document.getElementById(`al_c_x_${deg}`)) document.getElementById(`al_c_x_${deg}`).value = alData.check_x[deg] || "";
@@ -3318,6 +3431,9 @@ function loadInstanceDataIntoDom(inst) {
           el.checked = inst.data.problem_ticks.includes(el.value);
         });
       }
+      if (inst.data.problem_pump !== undefined && document.getElementById("sr_problem_pump")) document.getElementById("sr_problem_pump").value = inst.data.problem_pump;
+      if (inst.data.problem_motor !== undefined && document.getElementById("sr_problem_motor")) document.getElementById("sr_problem_motor").value = inst.data.problem_motor;
+      if (inst.data.problem_coupling !== undefined && document.getElementById("sr_problem_coupling")) document.getElementById("sr_problem_coupling").value = inst.data.problem_coupling;
       if (inst.data.problem_etc !== undefined && document.getElementById("sr_problem_etc")) document.getElementById("sr_problem_etc").value = inst.data.problem_etc;
 
       if (inst.data.cause !== undefined && document.getElementById("sr_cause")) document.getElementById("sr_cause").value = inst.data.cause;
@@ -4373,9 +4489,9 @@ function renderPartsTable() {
 
       <td class="p-1.5 text-center text-slate-500 font-mono text-xs">${idx + 1}</td>
 
-      <td class="p-1"><input type="text" value="${p.part_no || ''}" placeholder="Part No." onchange="updatePart(${idx}, 'part_no', this.value)" class="w-full p-1 border rounded text-xs font-mono"></td>
+      <td class="p-1"><input type="text" value="${p.description || ''}" placeholder="รายการที่เปลี่ยน/ซ่อม" onchange="updatePart(${idx}, 'description', this.value)" class="w-full p-1 border rounded text-xs"></td>
 
-      <td class="p-1"><input type="text" value="${p.description || ''}" placeholder="ชื่อชิ้นส่วน" onchange="updatePart(${idx}, 'description', this.value)" class="w-full p-1 border rounded text-xs"></td>
+      <td class="p-1"><input type="text" value="${p.size_model || p.part_no || ''}" placeholder="ขนาด/รุ่น" onchange="updatePart(${idx}, 'size_model', this.value)" class="w-full p-1 border rounded text-xs font-mono"></td>
 
       <td class="p-1 text-center"><input type="number" value="${p.qty || 1}" min="1" onchange="updatePart(${idx}, 'qty', this.value)" class="w-12 p-1 text-center border rounded text-xs font-mono"></td>
 
@@ -4387,11 +4503,15 @@ function renderPartsTable() {
 
       ` : ""}
 
-      <td class="p-1"><input type="text" value="${p.supplier || '-'}" placeholder="สั่งทำที่" onchange="updatePart(${idx}, 'supplier', this.value)" class="w-full p-1 border rounded text-xs"></td>
+      <td class="p-1"><input type="text" value="${p.cause || p.symptom || ''}" placeholder="สาเหตุ/อาการ เช่น สึกหรอ, รั่วซึม..." onchange="updatePart(${idx}, 'cause', this.value)" class="w-full p-1 border rounded text-xs"></td>
 
-      <td class="p-1"><input type="text" value="${p.sent_date || '-'}" placeholder="วว/ดด/ปป" onchange="updatePart(${idx}, 'sent_date', this.value)" class="w-full p-1 border rounded text-xs text-center font-mono"></td>
-
-      <td class="p-1"><input type="text" value="${p.finished_date || '-'}" placeholder="วว/ดด/ปป" onchange="updatePart(${idx}, 'finished_date', this.value)" class="w-full p-1 border rounded text-xs text-center font-mono"></td>
+      <td class="p-1 text-center">
+        <select onchange="updatePart(${idx}, 'nr_status', this.value)" class="w-full p-1 border rounded text-xs font-bold text-center bg-white">
+          <option value="" ${!p.nr_status ? 'selected' : ''}>-</option>
+          <option value="N" ${p.nr_status === 'N' ? 'selected' : ''}>N</option>
+          <option value="R" ${p.nr_status === 'R' ? 'selected' : ''}>R</option>
+        </select>
+      </td>
 
       <td class="p-1 text-center">
 
@@ -4417,9 +4537,15 @@ function addPartRow() {
 
     part_no: "",
 
+    size_model: "",
+
     description: "",
 
     qty: 1,
+
+    cause: "",
+
+    nr_status: "",
 
     price: "",
 
@@ -5590,7 +5716,10 @@ function applyDraftData(d) {
 
   }
 
-  if (d.problem_etc) document.getElementById("sr_problem_etc").value = d.problem_etc;
+  if (d.problem_pump && document.getElementById("sr_problem_pump")) document.getElementById("sr_problem_pump").value = d.problem_pump;
+  if (d.problem_motor && document.getElementById("sr_problem_motor")) document.getElementById("sr_problem_motor").value = d.problem_motor;
+  if (d.problem_coupling && document.getElementById("sr_problem_coupling")) document.getElementById("sr_problem_coupling").value = d.problem_coupling;
+  if (d.problem_etc && document.getElementById("sr_problem_etc")) document.getElementById("sr_problem_etc").value = d.problem_etc;
 
 
 
@@ -5734,6 +5863,10 @@ function applyDraftData(d) {
     if (al.sv_gauge) document.getElementById("al_sv_gauge").value = al.sv_gauge;
 
     if (al.note) document.getElementById("al_note").value = al.note;
+
+    if (al.check_dbse && document.getElementById("al_c_dbse")) document.getElementById("al_c_dbse").value = al.check_dbse;
+
+    if (al.reset_dbse && document.getElementById("al_r_dbse")) document.getElementById("al_r_dbse").value = al.reset_dbse;
 
     ['0', '90', '180', '270'].forEach(deg => {
 
@@ -7780,6 +7913,10 @@ function collectReportData(skipAutoSchedule = true) {
 
     },
 
+    check_dbse: document.getElementById("al_c_dbse")?.value || "",
+
+    reset_dbse: document.getElementById("al_r_dbse")?.value || "",
+
     sv_gauge: document.getElementById("al_sv_gauge")?.value || "",
 
     note: document.getElementById("al_note")?.value || ""
@@ -8043,7 +8180,15 @@ function collectReportData(skipAutoSchedule = true) {
 
     problem_ticks: Array.from(document.querySelectorAll('input[name="sr_problem"]:checked')).map(el => el.value),
 
+    problem_pump: document.getElementById("sr_problem_pump")?.value || "",
+
+    problem_motor: document.getElementById("sr_problem_motor")?.value || "",
+
+    problem_coupling: document.getElementById("sr_problem_coupling")?.value || "",
+
     problem_etc: document.getElementById("sr_problem_etc")?.value || "",
+
+    cr_subjects: Array.from(document.querySelectorAll('input[name="cr_subject"]:checked')).map(el => el.value),
 
     cause: document.getElementById("sr_cause")?.value || "",
 
@@ -8160,6 +8305,18 @@ function collectReportData(skipAutoSchedule = true) {
 
     approve_final_name: document.getElementById("insp_approve_final")?.value || "",
 
+    insp_incoming_req_no: document.getElementById("insp_incoming_req_no")?.value || "",
+
+    insp_final_req_no: document.getElementById("insp_final_req_no")?.value || "",
+
+    insp_incoming_date: document.getElementById("insp_incoming_date")?.value || "",
+
+    insp_final_date: document.getElementById("insp_final_date")?.value || "",
+
+    insp_approve_incoming_date: document.getElementById("insp_approve_incoming_date")?.value || "",
+
+    insp_approve_final_date: document.getElementById("insp_approve_final_date")?.value || "",
+
     parts: state.parts,
 
     parts_job_no: document.getElementById("parts_job_no")?.value?.trim() || "",
@@ -8193,6 +8350,30 @@ function collectReportData(skipAutoSchedule = true) {
     delivery_date: document.getElementById("parts_delivery_date")?.value || "",
 
     test_pump_note: document.getElementById("parts_test_pump_note")?.value || "",
+
+    parts_incoming_report: document.getElementById("parts_incoming_report")?.value || "",
+
+    parts_final_report: document.getElementById("parts_final_report")?.value || "",
+
+    parts_incoming_req_no: document.getElementById("parts_incoming_req_no")?.value || "",
+
+    parts_final_req_no: document.getElementById("parts_final_req_no")?.value || "",
+
+    parts_incoming_tech: document.getElementById("parts_incoming_tech")?.value || "",
+
+    parts_incoming_date: document.getElementById("parts_incoming_date")?.value || "",
+
+    parts_incoming_approve: document.getElementById("parts_incoming_approve")?.value || "",
+
+    parts_incoming_approve_date: document.getElementById("parts_incoming_approve_date")?.value || "",
+
+    parts_final_tech: document.getElementById("parts_final_tech")?.value || "",
+
+    parts_final_date: document.getElementById("parts_final_date")?.value || "",
+
+    parts_final_approve: document.getElementById("parts_final_approve")?.value || "",
+
+    parts_final_approve_date: document.getElementById("parts_final_approve_date")?.value || "",
 
     show_prices: document.getElementById("toggleShowPrices")?.checked || false,
 

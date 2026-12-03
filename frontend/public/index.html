@@ -710,7 +710,7 @@
           <div class="bg-slate-100/80 px-5 py-3 border-b flex items-center justify-between cursor-pointer" onclick="toggleSection('sec-fm-21')">
             <div class="flex items-center space-x-2">
               <span class="bg-amber-600 text-white text-xs font-bold px-2 py-0.5 rounded">FM-EPS-21</span>
-              <h4 class="font-bold text-slate-800 text-sm">ใบสรุปค่าใช้จ่ายงานบริการ (Service Expense Form - Rev.07, 02/03/69)</h4>
+              <h4 class="font-bold text-slate-800 text-sm">ใบสรุปค่าใช้จ่ายงานบริการ (Service Expense Form - Rev.08, 04/01/70)</h4>
             </div>
             <i data-lucide="chevron-down" id="icon-sec-fm-21" class="w-4 h-4 text-slate-500 transition-transform"></i>
           </div>
@@ -1056,7 +1056,7 @@
 
               <span class="bg-red-600 text-white text-xs font-bold px-2 py-0.5 rounded">FM-EPS-23</span>
 
-              <span class="font-bold text-slate-800">รายงานการบริการ (Service Report)</span>
+              <span class="font-bold text-slate-800">รายงานการบริการ (Service Report - Rev.05, 04/01/70)</span>
 
           </div>
 
@@ -1222,9 +1222,9 @@
 
 
 
-          <!-- Service Subject -->
+          <!-- Service Subject (Removed in FM-EPS-23 Rev.05, hidden for backward compatibility) -->
 
-          <div>
+          <div class="hidden">
 
             <label class="block text-xs font-bold text-slate-700 uppercase mb-2">ประเภทงานบริการ (Service Subject)</label>
 
@@ -1248,84 +1248,58 @@
 
 
 
-          <!-- Problem Checklist (Grouped by Pump, Motor, Coupling, Etc.) -->
+          <!-- Problem / Symptoms (FM-EPS-23 Rev.05: Pump, Motor, Coupling, Etc. text lines + quick tags) -->
 
           <div class="border rounded-xl p-4 bg-slate-50/60 space-y-3">
 
-            <label class="block text-xs font-bold text-slate-700 uppercase">ปัญหา / อาการที่ตรวจพบ (Problems / Symptoms)</label>
-
-            
+            <label class="block text-xs font-bold text-slate-700 uppercase">ปัญหา / อาการที่ตรวจพบ (Problem — ปัญหา/อาการ)</label>
 
             <!-- Pump -->
-
-            <div>
-
-              <span class="text-xs font-semibold text-red-700 block mb-1.5">ปั๊ม (Pump):</span>
-
-              <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2 text-xs">
-
-                <label class="flex items-center space-x-1.5 cursor-pointer bg-white p-2 rounded border hover:bg-slate-50"><input type="checkbox" name="sr_problem" value="seal_leak" class="rounded text-red-600"> <span>Seal รั่ว</span></label>
-
-                <label class="flex items-center space-x-1.5 cursor-pointer bg-white p-2 rounded border hover:bg-slate-50"><input type="checkbox" name="sr_problem" value="pump_noise" class="rounded text-red-600"> <span>เสียงดังผิดปกติ</span></label>
-
-                <label class="flex items-center space-x-1.5 cursor-pointer bg-white p-2 rounded border hover:bg-slate-50"><input type="checkbox" name="sr_problem" value="pump_heat" class="rounded text-red-600"> <span>ร้อนผิดปกติ</span></label>
-
-                <label class="flex items-center space-x-1.5 cursor-pointer bg-white p-2 rounded border hover:bg-slate-50"><input type="checkbox" name="sr_problem" value="pressure_drop" class="rounded text-red-600"> <span>Pressure drop</span></label>
-
-                <label class="flex items-center space-x-1.5 cursor-pointer bg-white p-2 rounded border hover:bg-slate-50"><input type="checkbox" name="sr_problem" value="flow_drop" class="rounded text-red-600"> <span>Flow ไม่ได้ตาม Spec.</span></label>
-
-                <label class="flex items-center space-x-1.5 cursor-pointer bg-white p-2 rounded border hover:bg-slate-50"><input type="checkbox" name="sr_problem" value="misalignment" class="rounded text-red-600"> <span>Miss-alignment</span></label>
-
+            <div class="space-y-1.5">
+              <div class="flex flex-wrap items-center justify-between gap-1">
+                <label class="text-xs font-semibold text-red-700">ปั๊ม (Pump):</label>
+                <div class="flex flex-wrap gap-1 text-[11px]">
+                  <button type="button" onclick="appendProblemTag('sr_problem_pump','Seal รั่ว')" class="px-2 py-0.5 bg-white hover:bg-red-50 text-slate-600 border rounded-full cursor-pointer">+ Seal รั่ว</button>
+                  <button type="button" onclick="appendProblemTag('sr_problem_pump','เสียงดังผิดปกติ')" class="px-2 py-0.5 bg-white hover:bg-red-50 text-slate-600 border rounded-full cursor-pointer">+ เสียงดังผิดปกติ</button>
+                  <button type="button" onclick="appendProblemTag('sr_problem_pump','ร้อนผิดปกติ')" class="px-2 py-0.5 bg-white hover:bg-red-50 text-slate-600 border rounded-full cursor-pointer">+ ร้อนผิดปกติ</button>
+                  <button type="button" onclick="appendProblemTag('sr_problem_pump','Pressure drop')" class="px-2 py-0.5 bg-white hover:bg-red-50 text-slate-600 border rounded-full cursor-pointer">+ Pressure drop</button>
+                  <button type="button" onclick="appendProblemTag('sr_problem_pump','Flow ไม่ได้ตาม Spec.')" class="px-2 py-0.5 bg-white hover:bg-red-50 text-slate-600 border rounded-full cursor-pointer">+ Flow ต่ำ</button>
+                  <button type="button" onclick="appendProblemTag('sr_problem_pump','Misalignment')" class="px-2 py-0.5 bg-white hover:bg-red-50 text-slate-600 border rounded-full cursor-pointer">+ Misalignment</button>
+                </div>
               </div>
-
+              <input type="text" id="sr_problem_pump" placeholder="ระบุอาการ/ปัญหาของปั๊ม (Pump)..." class="w-full px-3 py-1.5 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-red-500">
             </div>
 
-
-
-            <!-- Motor & Coupling -->
-
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-
-              <div>
-
-                <span class="text-xs font-semibold text-red-700 block mb-1.5">มอเตอร์ (Motor):</span>
-
-                <div class="grid grid-cols-2 gap-2 text-xs">
-
-                  <label class="flex items-center space-x-1.5 cursor-pointer bg-white p-2 rounded border hover:bg-slate-50"><input type="checkbox" name="sr_problem" value="motor_noise" class="rounded text-red-600"> <span>เสียงดังผิดปกติ</span></label>
-
-                  <label class="flex items-center space-x-1.5 cursor-pointer bg-white p-2 rounded border hover:bg-slate-50"><input type="checkbox" name="sr_problem" value="motor_heat" class="rounded text-red-600"> <span>ร้อนผิดปกติ</span></label>
-
+            <!-- Motor -->
+            <div class="space-y-1.5">
+              <div class="flex flex-wrap items-center justify-between gap-1">
+                <label class="text-xs font-semibold text-red-700">มอเตอร์ (Motor):</label>
+                <div class="flex flex-wrap gap-1 text-[11px]">
+                  <button type="button" onclick="appendProblemTag('sr_problem_motor','เสียงดังผิดปกติ')" class="px-2 py-0.5 bg-white hover:bg-red-50 text-slate-600 border rounded-full cursor-pointer">+ เสียงดังผิดปกติ</button>
+                  <button type="button" onclick="appendProblemTag('sr_problem_motor','ร้อนผิดปกติ')" class="px-2 py-0.5 bg-white hover:bg-red-50 text-slate-600 border rounded-full cursor-pointer">+ ร้อนผิดปกติ</button>
+                  <button type="button" onclick="appendProblemTag('sr_problem_motor','ลูกปืนชำรุด')" class="px-2 py-0.5 bg-white hover:bg-red-50 text-slate-600 border rounded-full cursor-pointer">+ ลูกปืนชำรุด</button>
                 </div>
-
               </div>
-
-              <div>
-
-                <span class="text-xs font-semibold text-red-700 block mb-1.5">คัปปลิ้ง (Coupling):</span>
-
-                <div class="grid grid-cols-2 gap-2 text-xs">
-
-                  <label class="flex items-center space-x-1.5 cursor-pointer bg-white p-2 rounded border hover:bg-slate-50"><input type="checkbox" name="sr_problem" value="gear_ring_broken" class="rounded text-red-600"> <span>Gear ring แตก/ชำรุด</span></label>
-
-                  <label class="flex items-center space-x-1.5 cursor-pointer bg-white p-2 rounded border hover:bg-slate-50"><input type="checkbox" name="sr_problem" value="hub_flange_damage" class="rounded text-red-600"> <span>Hub/Coupling Flange ชำรุด</span></label>
-
-                </div>
-
-              </div>
-
+              <input type="text" id="sr_problem_motor" placeholder="ระบุอาการ/ปัญหาของมอเตอร์ (Motor)..." class="w-full px-3 py-1.5 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-red-500">
             </div>
 
-
+            <!-- Coupling -->
+            <div class="space-y-1.5">
+              <div class="flex flex-wrap items-center justify-between gap-1">
+                <label class="text-xs font-semibold text-red-700">คัปปลิ้ง (Coupling):</label>
+                <div class="flex flex-wrap gap-1 text-[11px]">
+                  <button type="button" onclick="appendProblemTag('sr_problem_coupling','Gear ring แตก/ชำรุด')" class="px-2 py-0.5 bg-white hover:bg-red-50 text-slate-600 border rounded-full cursor-pointer">+ Gear ring แตก/ชำรุด</button>
+                  <button type="button" onclick="appendProblemTag('sr_problem_coupling','Hub/Coupling Flange ชำรุด')" class="px-2 py-0.5 bg-white hover:bg-red-50 text-slate-600 border rounded-full cursor-pointer">+ Hub/Flange ชำรุด</button>
+                  <button type="button" onclick="appendProblemTag('sr_problem_coupling','ยางคัปปลิ้งสึกหรอ')" class="px-2 py-0.5 bg-white hover:bg-red-50 text-slate-600 border rounded-full cursor-pointer">+ ยางคัปปลิ้งสึกหรอ</button>
+                </div>
+              </div>
+              <input type="text" id="sr_problem_coupling" placeholder="ระบุอาการ/ปัญหาของคัปปลิ้ง (Coupling)..." class="w-full px-3 py-1.5 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-red-500">
+            </div>
 
             <!-- Etc. text -->
-
             <div class="pt-1">
-
-              <label class="block text-xs font-medium text-slate-700 mb-1">อื่นๆ (Etc.):</label>
-
+              <label class="block text-xs font-semibold text-red-700 mb-1">อื่นๆ (Etc.):</label>
               <input type="text" id="sr_problem_etc" placeholder="ระบุอาการปัญหาอื่นๆ เพิ่มเติม..." class="w-full px-3 py-1.5 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-red-500">
-
             </div>
 
           </div>
@@ -1342,9 +1316,9 @@
 
               <label class="block text-xs font-bold text-slate-700 uppercase">สาเหตุ (Cause & Investigation)</label>
 
-              <textarea id="sr_cause" rows="4" placeholder="ระบุการวิเคราะห์สาเหตุและสิ่งที่ตรวจพบ (สูงสุด 3-5 บรรทัด)..." class="w-full p-2.5 border rounded-lg text-xs focus:ring-2 focus:ring-red-500"></textarea>
+              <textarea id="sr_cause" rows="5" placeholder="ระบุการวิเคราะห์สาเหตุและสิ่งที่ตรวจพบ (สูงสุด 7 บรรทัด)..." class="w-full p-2.5 border rounded-lg text-xs focus:ring-2 focus:ring-red-500"></textarea>
 
-              <div class="flex items-center space-x-2 text-xs pt-1">
+              <div class="hidden items-center space-x-2 text-xs pt-1">
 
                 <label class="flex items-center space-x-1.5 cursor-pointer font-medium text-slate-700">
 
@@ -1368,9 +1342,9 @@
 
               <label class="block text-xs font-bold text-slate-700 uppercase">การแก้ไข (Repairing Details)</label>
 
-              <textarea id="sr_repairing" rows="4" placeholder="ระบุการดำเนินงานแก้ไข เปลี่ยนชิ้นส่วน หรือปรับจูน (สูงสุด 4 บรรทัด)..." class="w-full p-2.5 border rounded-lg text-xs focus:ring-2 focus:ring-red-500"></textarea>
+              <textarea id="sr_repairing" rows="5" placeholder="ระบุการดำเนินงานแก้ไข เปลี่ยนชิ้นส่วน หรือปรับจูน (สูงสุด 7 บรรทัด)..." class="w-full p-2.5 border rounded-lg text-xs focus:ring-2 focus:ring-red-500"></textarea>
 
-              <div class="flex items-center space-x-2 text-xs pt-1">
+              <div class="hidden items-center space-x-2 text-xs pt-1">
 
                 <label class="flex items-center space-x-1.5 cursor-pointer font-medium text-slate-700">
 
@@ -1448,7 +1422,7 @@
 
                 </div>
 
-                <div class="flex items-center space-x-2 pt-1 border-t">
+                <div class="hidden items-center space-x-2 pt-1 border-t">
 
                   <label class="flex items-center space-x-1.5 cursor-pointer font-medium text-slate-700">
 
@@ -1566,7 +1540,7 @@
 
 
 
-                <div class="flex items-center space-x-2 pt-1 border-t">
+                <div class="hidden items-center space-x-2 pt-1 border-t">
 
                   <label class="flex items-center space-x-1.5 cursor-pointer font-medium text-slate-700">
 
@@ -1610,7 +1584,7 @@
 
               <span class="bg-red-600 text-white text-xs font-bold px-2 py-0.5 rounded">FM-EPS-22</span>
 
-              <span class="font-bold text-slate-800">รายงานการตรวจสภาพเครื่องจักร (Check Report)</span>
+              <span class="font-bold text-slate-800">รายงานการตรวจสภาพเครื่องจักร (Check Report - Rev.06, 04/01/70)</span>
 
           </div>
 
@@ -1823,6 +1797,28 @@
 
           <!-- Visual Checklist Table -->
 
+          <!-- Service Subject (FM-EPS-22 Rev.06) -->
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-4">
+            <h4 class="text-xs font-bold text-slate-700 uppercase mb-2.5 flex items-center space-x-1.5">
+              <i data-lucide="check-square" class="w-4 h-4 text-red-600"></i>
+              <span>หัวข้อการตรวจเช็ค (SERVICE SUBJECT)</span>
+            </h4>
+            <div class="flex flex-wrap gap-4 text-sm">
+              <label class="flex items-center space-x-2 cursor-pointer">
+                <input type="checkbox" name="cr_subject" value="Start up & Commissioning" onchange="saveCurrentActiveInstanceData()" class="rounded text-red-600 focus:ring-red-500">
+                <span>Start up &amp; Commissioning</span>
+              </label>
+              <label class="flex items-center space-x-2 cursor-pointer">
+                <input type="checkbox" name="cr_subject" value="Alignment" onchange="saveCurrentActiveInstanceData()" class="rounded text-red-600 focus:ring-red-500">
+                <span>Alignment</span>
+              </label>
+              <label class="flex items-center space-x-2 cursor-pointer">
+                <input type="checkbox" name="cr_subject" value="PM" onchange="saveCurrentActiveInstanceData()" class="rounded text-red-600 focus:ring-red-500">
+                <span>PM</span>
+              </label>
+            </div>
+          </div>
+
           <div>
 
             <div class="flex flex-wrap items-center justify-between mb-2 gap-2">
@@ -1889,9 +1885,9 @@
 
             <div class="flex items-center justify-between mb-2">
 
-              <h4 class="text-xs font-bold text-slate-700 uppercase">2. การตรวจสอบการตั้งศูนย์ (Alignment Check — Criteria ±0.05 mm)</h4>
+              <h4 class="text-xs font-bold text-slate-700 uppercase">2. การตรวจสอบการตั้งศูนย์ (Alignment Check — Criteria ±0.05 mm, Ref. API 686)</h4>
 
-              <span class="text-xs text-slate-500">Dial Gauge Radial & Axial</span>
+              <span class="text-xs text-slate-500">Parallel, Angular &amp; DBSE</span>
 
             </div>
 
@@ -1907,7 +1903,7 @@
 
                   <tr class="bg-slate-100 font-semibold"><td>แกน / มุม</td><td>0°</td><td>90°</td><td>180°</td><td>270°</td></tr>
 
-                  <tr><td class="font-medium text-left p-1">Radial (R)</td>
+                  <tr><td class="font-medium text-left p-1">Parallel</td>
 
                     <td><input type="text" id="al_c_r_0" class="w-12 p-1 text-center border rounded"></td>
 
@@ -1919,7 +1915,7 @@
 
                   </tr>
 
-                  <tr><td class="font-medium text-left p-1">Axial (X)</td>
+                  <tr><td class="font-medium text-left p-1">Angular</td>
 
                     <td><input type="text" id="al_c_x_0" class="w-12 p-1 text-center border rounded"></td>
 
@@ -1928,6 +1924,12 @@
                     <td><input type="text" id="al_c_x_180" class="w-12 p-1 text-center border rounded"></td>
 
                     <td><input type="text" id="al_c_x_270" class="w-12 p-1 text-center border rounded"></td>
+
+                  </tr>
+
+                  <tr><td class="font-medium text-left p-1">DBSE</td>
+
+                    <td colspan="4" class="p-1"><input type="text" id="al_c_dbse" placeholder="ระยะห่างระหว่างปลายเพลา (mm)" class="w-full p-1 text-center border rounded bg-white"></td>
 
                   </tr>
 
@@ -1947,7 +1949,7 @@
 
                   <tr class="bg-slate-100 font-semibold"><td>แกน / มุม</td><td>0°</td><td>90°</td><td>180°</td><td>270°</td></tr>
 
-                  <tr><td class="font-medium text-left p-1">Radial (R)</td>
+                  <tr><td class="font-medium text-left p-1">Parallel</td>
 
                     <td><input type="text" id="al_r_r_0" class="w-12 p-1 text-center border rounded"></td>
 
@@ -1959,7 +1961,7 @@
 
                   </tr>
 
-                  <tr><td class="font-medium text-left p-1">Axial (X)</td>
+                  <tr><td class="font-medium text-left p-1">Angular</td>
 
                     <td><input type="text" id="al_r_x_0" class="w-12 p-1 text-center border rounded"></td>
 
@@ -1968,6 +1970,12 @@
                     <td><input type="text" id="al_r_x_180" class="w-12 p-1 text-center border rounded"></td>
 
                     <td><input type="text" id="al_r_x_270" class="w-12 p-1 text-center border rounded"></td>
+
+                  </tr>
+
+                  <tr><td class="font-medium text-left p-1">DBSE</td>
+
+                    <td colspan="4" class="p-1"><input type="text" id="al_r_dbse" placeholder="ระยะห่างระหว่างปลายเพลาหลังปรับ (mm)" class="w-full p-1 text-center border rounded bg-white"></td>
 
                   </tr>
 
@@ -2495,7 +2503,18 @@
 
             <div class="border rounded-xl p-3 bg-slate-50/60 space-y-2">
 
-              <span class="font-bold text-slate-800 block text-xs">ผู้ตรวจสอบ (Inspection Check By)</span>
+              <span class="font-bold text-slate-800 block text-xs">ผู้ตรวจสอบ (Inspection Check By — Rev.10)</span>
+
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[11px] text-slate-600 mb-0.5">Request No. (Incoming) :</label>
+                  <input type="text" id="insp_incoming_req_no" placeholder="เลข Request No." class="w-full p-1.5 border rounded text-xs bg-white font-semibold">
+                </div>
+                <div>
+                  <label class="block text-[11px] text-slate-600 mb-0.5">Request No. (Final) :</label>
+                  <input type="text" id="insp_final_req_no" placeholder="เลข Request No. (ถ้ามี)" class="w-full p-1.5 border rounded text-xs bg-white font-semibold">
+                </div>
+              </div>
 
               <div class="grid grid-cols-2 gap-2">
                 <div class="space-y-1">
@@ -2513,6 +2532,7 @@
                     <option value="">➕ เพิ่มช่างตรวจรับเข้า...</option>
                   </select>
                   <input type="text" id="insp_tech_incoming" placeholder="ชื่อช่างตรวจรับเข้า" class="w-full p-1.5 border rounded text-xs bg-white focus:ring-2 focus:ring-red-500 hidden" oninput="onTechInputManual('insp_tech_incoming', this.value)">
+                  <input type="date" id="insp_incoming_date" title="วันที่ตรวจรับเข้า" class="w-full p-1 border rounded text-[11px] bg-white">
                 </div>
                 <div class="space-y-1">
                   <div class="flex items-center justify-between mb-0.5">
@@ -2529,6 +2549,7 @@
                     <option value="">➕ เพิ่มช่างตรวจส่งมอบ...</option>
                   </select>
                   <input type="text" id="insp_tech_final" placeholder="ชื่อช่างตรวจส่งมอบ" class="w-full p-1.5 border rounded text-xs bg-white focus:ring-2 focus:ring-red-500 hidden" oninput="onTechInputManual('insp_tech_final', this.value)">
+                  <input type="date" id="insp_final_date" title="วันที่ตรวจส่งมอบ" class="w-full p-1 border rounded text-[11px] bg-white">
                 </div>
               </div>
 
@@ -2552,6 +2573,7 @@
                     <option value="">➕ เลือกผู้อนุมัติรับเข้า (ไพศาล / สนั่น)...</option>
                   </select>
                   <input type="text" id="insp_approve_incoming" placeholder="ชื่อวิศวกรอนุมัติรับเข้า" class="w-full p-1.5 border rounded text-xs bg-white focus:ring-2 focus:ring-red-500 hidden" oninput="onTechInputManual('insp_approve_incoming', this.value)">
+                  <input type="date" id="insp_approve_incoming_date" title="วันที่อนุมัติรับเข้า" class="w-full p-1 border rounded text-[11px] bg-white">
                 </div>
                 <div class="space-y-1">
                   <div class="flex items-center justify-between mb-0.5">
@@ -2568,6 +2590,7 @@
                     <option value="">➕ เลือกผู้อนุมัติส่งมอบ (ไพศาล / สนั่น)...</option>
                   </select>
                   <input type="text" id="insp_approve_final" placeholder="ชื่อวิศวกรอนุมัติส่งมอบ" class="w-full p-1.5 border rounded text-xs bg-white focus:ring-2 focus:ring-red-500 hidden" oninput="onTechInputManual('insp_approve_final', this.value)">
+                  <input type="date" id="insp_approve_final_date" title="วันที่อนุมัติส่งมอบ" class="w-full p-1 border rounded text-[11px] bg-white">
                 </div>
               </div>
             </div>
@@ -2594,7 +2617,7 @@
 
               <span class="bg-red-600 text-white text-xs font-bold px-2 py-0.5 rounded">FM-EPS-25</span>
 
-              <h3 class="text-base font-bold text-slate-800">รายการเปลี่ยนชิ้นส่วน & เสนอราคาอะไหล่ (Recommended Spare Parts)</h3>
+              <h3 class="text-base font-bold text-slate-800">รายการเปลี่ยนชิ้นส่วน (Spare Parts Replacement - Rev.07, 04/01/70)</h3>
 
             </div>
 
@@ -2602,11 +2625,11 @@
 
               <span id="lblPartsTotalPagesBadge"></span>
 
-              <label class="flex items-center space-x-1 cursor-pointer">
+              <label class="hidden items-center space-x-1 cursor-pointer">
 
                 <input type="checkbox" id="toggleShowPrices" onchange="renderPartsTable()" class="rounded text-red-600">
 
-                <span class="font-medium text-slate-700">แสดงราคา (ฉบับภายใน/ใบเสนอราคา)</span>
+                <span class="font-medium text-slate-700">แสดงราคา</span>
 
               </label>
 
@@ -2978,9 +3001,9 @@
 
                   <th class="p-2 text-center w-10">ลำดับ</th>
 
-                  <th class="p-2 w-28">Part No.</th>
+                  <th class="p-2">รายการที่เปลี่ยน/ซ่อม</th>
 
-                  <th class="p-2">รายการที่เปลี่ยน/ซ่อม (Description)</th>
+                  <th class="p-2 w-28">ขนาดรุ่น</th>
 
                   <th class="p-2 text-center w-14">จำนวน</th>
 
@@ -2988,11 +3011,9 @@
 
                   <th id="thTotal" class="p-2 text-right w-24 hidden">รวม (บาท)</th>
 
-                  <th class="p-2 w-28">สั่งทำที่</th>
+                  <th class="p-2">สาเหตุ/อาการ</th>
 
-                  <th class="p-2 w-24">ส่งวันที่</th>
-
-                  <th class="p-2 w-24">เสร็จวันที่</th>
+                  <th class="p-2 text-center w-20" title="สำหรับงานประกอบซ่อม: N = New, R = Reused">N / R</th>
 
                   <th class="p-2 text-center w-10">ลบ</th>
 
@@ -3010,71 +3031,131 @@
 
           </div>
 
+          <p class="mt-1.5 text-[11px] text-slate-500">
+            หมายเหตุ: <strong>N / R</strong> สำหรับงานประกอบซ่อม (<strong>N</strong> = New / ของใหม่, <strong>R</strong> = Reused / ใช้ซ้ำ)
+          </p>
 
+          <!-- FM-EPS-25 Rev.07 Bottom Reports & Incoming/Final Sign-offs -->
+          <div class="mt-4 pt-4 border-t border-slate-200 grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
 
-          <!-- FM-EPS-25 Additional Fields & Test Pump Report -->
+            <!-- Left Column: รายงานการถอดตรวจเช็ค (Incoming Check) -->
+            <div class="border border-slate-200 rounded-xl p-4 bg-slate-50/50 space-y-3">
+              <h4 class="font-bold text-slate-800 text-xs uppercase border-b pb-1.5">รายงานการถอดตรวจเช็ค (Incoming Check)</h4>
+              <textarea id="parts_incoming_report" rows="3" placeholder="ระบุรายละเอียดรายงานการถอดตรวจเช็ค (สูงสุด 4 บรรทัด)..." class="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-red-500"></textarea>
 
-          <div class="mt-4 pt-4 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 text-xs">
+              <div>
+                <label class="block text-slate-600 font-medium mb-1">Request No. (ถอดตรวจเช็ค) :</label>
+                <input type="text" id="parts_incoming_req_no" placeholder="เลข Request No." class="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-red-500 font-semibold">
+              </div>
 
-            <div>
-
-              <label class="block text-slate-600 font-medium mb-1">SALE (ฝ่ายขาย) :</label>
-
-              <input type="text" id="parts_sale_name" placeholder="ชื่อฝ่ายขาย" class="w-full p-2 border rounded-lg focus:ring-2 focus:ring-red-500 text-xs">
-
-            </div>
-
-            <div class="space-y-1">
-              <div class="flex items-center justify-between mb-0.5">
-                <label class="block text-slate-600 font-medium">ผู้รับงาน / ช่าง :</label>
-                <div class="flex items-center space-x-1.5">
-                  <button type="button" onclick="clearTechBadges('parts_receiver_name')" class="text-[10px] text-slate-400 hover:text-red-600 cursor-pointer">ล้าง</button>
-                  <button type="button" onclick="toggleTechCustom('parts_receiver_name')" class="text-[10px] text-red-600 hover:underline cursor-pointer">
-                    <span id="techToggle_parts_receiver_name">✏️ พิมพ์</span>
-                  </button>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div class="space-y-1">
+                  <div class="flex items-center justify-between">
+                    <label class="block text-slate-600 font-medium">Incoming Check By :</label>
+                    <div class="flex items-center space-x-1">
+                      <button type="button" onclick="clearTechBadges('parts_incoming_tech')" class="text-[10px] text-slate-400 hover:text-red-600 cursor-pointer">ล้าง</button>
+                      <button type="button" onclick="toggleTechCustom('parts_incoming_tech')" class="text-[10px] text-red-600 hover:underline cursor-pointer"><span id="techToggle_parts_incoming_tech">✏️</span></button>
+                    </div>
+                  </div>
+                  <div id="techBadges_parts_incoming_tech" class="flex flex-wrap gap-1 min-h-[26px] p-1 bg-white border border-slate-200 rounded text-xs items-center"></div>
+                  <select id="techSelect_parts_incoming_tech" onchange="onTechSelectAdd('parts_incoming_tech', this.value)" class="w-full p-1.5 border border-slate-300 rounded-lg text-xs bg-white">
+                    <option value="">➕ เลือกช่างตรวจรับเข้า...</option>
+                  </select>
+                  <input type="text" id="parts_incoming_tech" placeholder="ชื่อช่างตรวจรับเข้า" class="w-full p-1.5 border rounded-lg text-xs hidden" oninput="onTechInputManual('parts_incoming_tech', this.value)">
+                </div>
+                <div>
+                  <label class="block text-slate-600 font-medium mb-1">วันที่ (Incoming) :</label>
+                  <input type="date" id="parts_incoming_date" class="w-full p-1.5 border rounded-lg text-xs bg-white">
                 </div>
               </div>
-              <div id="techBadges_parts_receiver_name" class="flex flex-wrap gap-1 min-h-[26px] p-1 bg-white border border-slate-200 rounded text-xs items-center"></div>
-              <select id="techSelect_parts_receiver_name" onchange="onTechSelectAdd('parts_receiver_name', this.value)" class="w-full p-2 border border-slate-300 rounded-lg text-xs bg-white font-medium focus:ring-2 focus:ring-red-500">
-                <option value="">➕ เพิ่มผู้รับงาน/ช่าง...</option>
-              </select>
-              <input type="text" id="parts_receiver_name" placeholder="ชื่อผู้รับงาน/ช่าง" class="w-full p-2 border rounded-lg focus:ring-2 focus:ring-red-500 text-xs hidden" oninput="onTechInputManual('parts_receiver_name', this.value)">
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 border-t border-slate-200">
+                <div class="space-y-1">
+                  <div class="flex items-center justify-between">
+                    <label class="block text-slate-600 font-medium">Approve By (Incoming) :</label>
+                    <div class="flex items-center space-x-1">
+                      <button type="button" onclick="clearTechBadges('parts_incoming_approve')" class="text-[10px] text-slate-400 hover:text-red-600 cursor-pointer">ล้าง</button>
+                      <button type="button" onclick="toggleTechCustom('parts_incoming_approve')" class="text-[10px] text-red-600 hover:underline cursor-pointer"><span id="techToggle_parts_incoming_approve">✏️</span></button>
+                    </div>
+                  </div>
+                  <div id="techBadges_parts_incoming_approve" class="flex flex-wrap gap-1 min-h-[26px] p-1 bg-white border border-slate-200 rounded text-xs items-center"></div>
+                  <select id="techSelect_parts_incoming_approve" onchange="onTechSelectAdd('parts_incoming_approve', this.value)" class="w-full p-1.5 border border-slate-300 rounded-lg text-xs bg-white">
+                    <option value="">➕ เลือกผู้อนุมัติ (ไพศาล / สนั่น)...</option>
+                  </select>
+                  <input type="text" id="parts_incoming_approve" placeholder="Service Engineer / Senior Tech" class="w-full p-1.5 border rounded-lg text-xs hidden" oninput="onTechInputManual('parts_incoming_approve', this.value)">
+                </div>
+                <div>
+                  <label class="block text-slate-600 font-medium mb-1">วันที่อนุมัติ (Incoming) :</label>
+                  <input type="date" id="parts_incoming_approve_date" class="w-full p-1.5 border rounded-lg text-xs bg-white">
+                </div>
+              </div>
             </div>
 
-            <div>
+            <!-- Right Column: รายงานการประกอบซ่อม/ประกอบคืน (Final Check) -->
+            <div class="border border-slate-200 rounded-xl p-4 bg-slate-50/50 space-y-3">
+              <h4 class="font-bold text-slate-800 text-xs uppercase border-b pb-1.5">รายงานการประกอบซ่อม/ประกอบคืน (Final Check)</h4>
+              <textarea id="parts_final_report" rows="3" placeholder="ระบุรายละเอียดการประกอบซ่อม/ประกอบคืน และผลทดสอบ (สูงสุด 4 บรรทัด)..." class="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-red-500"></textarea>
 
-              <label class="block text-slate-600 font-medium mb-1">รับงานวันที่ :</label>
+              <div>
+                <label class="block text-slate-600 font-medium mb-1">Request No. (ประกอบซ่อม) :</label>
+                <input type="text" id="parts_final_req_no" placeholder="เลข Request No. (ถ้ามี)" class="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-red-500 font-semibold">
+              </div>
 
-              <input type="date" id="parts_receive_date" class="w-full p-2 border rounded-lg focus:ring-2 focus:ring-red-500 text-xs">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div class="space-y-1">
+                  <div class="flex items-center justify-between">
+                    <label class="block text-slate-600 font-medium">Final Check By :</label>
+                    <div class="flex items-center space-x-1">
+                      <button type="button" onclick="clearTechBadges('parts_final_tech')" class="text-[10px] text-slate-400 hover:text-red-600 cursor-pointer">ล้าง</button>
+                      <button type="button" onclick="toggleTechCustom('parts_final_tech')" class="text-[10px] text-red-600 hover:underline cursor-pointer"><span id="techToggle_parts_final_tech">✏️</span></button>
+                    </div>
+                  </div>
+                  <div id="techBadges_parts_final_tech" class="flex flex-wrap gap-1 min-h-[26px] p-1 bg-white border border-slate-200 rounded text-xs items-center"></div>
+                  <select id="techSelect_parts_final_tech" onchange="onTechSelectAdd('parts_final_tech', this.value)" class="w-full p-1.5 border border-slate-300 rounded-lg text-xs bg-white">
+                    <option value="">➕ เลือกช่างตรวจส่งมอบ...</option>
+                  </select>
+                  <input type="text" id="parts_final_tech" placeholder="ชื่อช่างตรวจส่งมอบ" class="w-full p-1.5 border rounded-lg text-xs hidden" oninput="onTechInputManual('parts_final_tech', this.value)">
+                </div>
+                <div>
+                  <label class="block text-slate-600 font-medium mb-1">วันที่ (Final) :</label>
+                  <input type="date" id="parts_final_date" class="w-full p-1.5 border rounded-lg text-xs bg-white">
+                </div>
+              </div>
 
-            </div>
-
-            <div>
-
-              <label class="block text-slate-600 font-medium mb-1">กำหนดส่งงาน :</label>
-
-              <input type="date" id="parts_due_date" class="w-full p-2 border rounded-lg focus:ring-2 focus:ring-red-500 text-xs">
-
-            </div>
-
-            <div>
-
-              <label class="block text-slate-600 font-medium mb-1">ส่งวันที่ (ส่งมอบ) :</label>
-
-              <input type="date" id="parts_delivery_date" class="w-full p-2 border rounded-lg focus:ring-2 focus:ring-red-500 text-xs">
-
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 border-t border-slate-200">
+                <div class="space-y-1">
+                  <div class="flex items-center justify-between">
+                    <label class="block text-slate-600 font-medium">Approve By (Final) :</label>
+                    <div class="flex items-center space-x-1">
+                      <button type="button" onclick="clearTechBadges('parts_final_approve')" class="text-[10px] text-slate-400 hover:text-red-600 cursor-pointer">ล้าง</button>
+                      <button type="button" onclick="toggleTechCustom('parts_final_approve')" class="text-[10px] text-red-600 hover:underline cursor-pointer"><span id="techToggle_parts_final_approve">✏️</span></button>
+                    </div>
+                  </div>
+                  <div id="techBadges_parts_final_approve" class="flex flex-wrap gap-1 min-h-[26px] p-1 bg-white border border-slate-200 rounded text-xs items-center"></div>
+                  <select id="techSelect_parts_final_approve" onchange="onTechSelectAdd('parts_final_approve', this.value)" class="w-full p-1.5 border border-slate-300 rounded-lg text-xs bg-white">
+                    <option value="">➕ เลือกผู้อนุมัติ (ไพศาล / สนั่น)...</option>
+                  </select>
+                  <input type="text" id="parts_final_approve" placeholder="Service Engineer / Senior Tech" class="w-full p-1.5 border rounded-lg text-xs hidden" oninput="onTechInputManual('parts_final_approve', this.value)">
+                </div>
+                <div>
+                  <label class="block text-slate-600 font-medium mb-1">วันที่อนุมัติ (Final) :</label>
+                  <input type="date" id="parts_final_approve_date" class="w-full p-1.5 border rounded-lg text-xs bg-white">
+                </div>
+              </div>
             </div>
 
           </div>
 
-
-
-          <div class="mt-3">
-
-            <label class="block text-xs text-slate-600 font-medium mb-1">รายงานการตรวจ / TEST PUMP (ผลตรวจสภาพและผลทดสอบปั๊มหลังซ่อม) :</label>
-
-            <textarea id="parts_test_pump_note" rows="2" placeholder="ระบุรายงานการตรวจสภาพปั๊มและผลการทดสอบ เช่น ตรวจพบซีลสึกหรอ เปลี่ยนอะไหล่และประกอบทดสอบแรงดัน 5 bar ไม่พบการรั่วซึม..." class="w-full p-2 border rounded-lg text-xs focus:ring-2 focus:ring-red-500"></textarea>
-
+          <!-- Hidden legacy fields kept for backward compatibility -->
+          <div class="hidden">
+            <input type="text" id="parts_sale_name">
+            <div id="techBadges_parts_receiver_name"></div>
+            <select id="techSelect_parts_receiver_name"></select>
+            <input type="text" id="parts_receiver_name">
+            <input type="date" id="parts_receive_date">
+            <input type="date" id="parts_due_date">
+            <input type="date" id="parts_delivery_date">
+            <textarea id="parts_test_pump_note"></textarea>
           </div>
 
         </div>
@@ -3378,7 +3459,7 @@
 
             <div class="flex items-center space-x-2">
 
-              <span class="bg-rose-600 text-white text-xs font-bold px-2 py-0.5 rounded">FM-EPS-45 Rev.00</span>
+              <span class="bg-rose-600 text-white text-xs font-bold px-2 py-0.5 rounded">FM-EPS-45 Rev.01</span>
 
               <span class="font-bold text-slate-800">แบบประเมินความพึงพอใจลูกค้า (Customer Satisfaction Survey)</span>
 
@@ -3386,7 +3467,7 @@
 
             <div class="flex items-center space-x-2">
 
-              <span class="text-xs text-slate-500 font-medium">FM-EPS-45, Rev.00, 03/03/59 (เต็ม 56 คะแนน)</span>
+              <span class="text-xs text-slate-500 font-medium">FM-EPS-45, Rev.01, 04/01/70 (เต็ม 56 คะแนน)</span>
 
               <i data-lucide="chevron-down" id="sec-fm-45-icon" class="w-5 h-5 text-slate-500"></i>
 
@@ -3412,7 +3493,7 @@
 
                 <div>
 
-                  <h4 class="font-bold text-rose-900 text-sm mb-1">แบบประเมินความพึงพอใจ การให้บริการ และซ่อมบำรุงปั๊มอุตสาหกรรม (FM-EPS-45 Rev.00, 03/03/59)</h4>
+                  <h4 class="font-bold text-rose-900 text-sm mb-1">แบบประเมินความพึงพอใจ การให้บริการ และซ่อมบำรุงปั๊มอุตสาหกรรม (FM-EPS-45 Rev.01, 04/01/70)</h4>
 
                   <p class="text-slate-600">
 
@@ -4385,7 +4466,7 @@
 
 
 
-  <script src="app.js?v=20261117_v34_manual_forms_only"></script>
+  <script src="app.js?v=20261203_v35_revised_iso_forms"></script>
 
 
 

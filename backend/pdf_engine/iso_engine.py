@@ -744,13 +744,13 @@ class IsoPdfEngine:
 
             # Redraw crisp underlines where date placeholders were redacted
             if inc_date:
-                page.draw_line(pymupdf.Point(143.0, 634.5), pymupdf.Point(208.0, 634.5), color=(0.8, 0.2, 0.1), width=0.5)
+                page.draw_line(pymupdf.Point(143.0, 634.5), pymupdf.Point(208.0, 634.5), color=(0.0, 0.0, 0.0), width=0.5)
             if inc_approve_date:
-                page.draw_line(pymupdf.Point(143.0, 669.5), pymupdf.Point(208.0, 669.5), color=(0.8, 0.2, 0.1), width=0.5)
+                page.draw_line(pymupdf.Point(143.0, 669.5), pymupdf.Point(208.0, 669.5), color=(0.0, 0.0, 0.0), width=0.5)
             if fin_date:
-                page.draw_line(pymupdf.Point(428.0, 634.5), pymupdf.Point(493.0, 634.5), color=(0.8, 0.2, 0.1), width=0.5)
+                page.draw_line(pymupdf.Point(428.0, 634.5), pymupdf.Point(493.0, 634.5), color=(0.0, 0.0, 0.0), width=0.5)
             if fin_approve_date:
-                page.draw_line(pymupdf.Point(428.0, 669.5), pymupdf.Point(493.0, 669.5), color=(0.8, 0.2, 0.1), width=0.5)
+                page.draw_line(pymupdf.Point(428.0, 669.5), pymupdf.Point(493.0, 669.5), color=(0.0, 0.0, 0.0), width=0.5)
 
             # Page X / Y
             self._insert_text(page, 522, 33.0, f"{page_idx + 1} / {total_pages}", size=9.0, bold=True)
@@ -884,7 +884,7 @@ class IsoPdfEngine:
             page.apply_redactions()
             for d_val, _, lx0, lx1, ly, cx, ty in date_boxes:
                 if d_val:
-                    page.draw_line(pymupdf.Point(lx0, ly), pymupdf.Point(lx1, ly), color=(0.8, 0.2, 0.1), width=0.5)
+                    page.draw_line(pymupdf.Point(lx0, ly), pymupdf.Point(lx1, ly), color=(0.0, 0.0, 0.0), width=0.5)
                     self._insert_centered_text(page, cx, ty, d_val, size=9.5, bold=True)
 
         # 1. Header fields (Rev.10: Customer line at y=247.2, Pump Brand/Model/S/N at y=264.8)

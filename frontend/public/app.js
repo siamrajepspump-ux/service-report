@@ -8172,7 +8172,7 @@ function renderBomPartsTable(filterText = "") {
 
       <tr>
 
-        <td colspan="7" class="p-6 text-center text-slate-400 italic">
+        <td colspan="4" class="p-6 text-center text-slate-400 italic">
 
           ไม่พบรายการชิ้นส่วนที่ตรงกับ "${filterText}"
 
@@ -8202,10 +8202,6 @@ function renderBomPartsTable(filterText = "") {
 
     const qty = item.qty || 1;
 
-    const price = item.price || 0;
-
-
-
     const fullDesc = mat ? `${desc} (${mat})` : desc;
 
     const isAdded = state.parts.some(p => {
@@ -8220,47 +8216,31 @@ function renderBomPartsTable(filterText = "") {
 
     });
 
-
-
-    const matBadge = mat ? `<span class="bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded text-[10px] font-mono">${mat}</span>` : "-";
-
-    const priceDisplay = (price && Number(price) > 0) ? `${Number(price).toLocaleString()} ฿` : "";
-
-
-
     return `
 
-      <tr class="hover:bg-red-50/30 transition border-b border-slate-100">
+      <tr onclick="addPartFromBom(${realIndex})" class="hover:bg-red-50/40 active:bg-red-100/60 transition border-b border-slate-100 cursor-pointer">
 
-        <td class="p-2 text-center font-mono font-bold text-slate-600 text-xs">${itemNo}</td>
+        <td class="p-2 text-center font-mono font-bold text-slate-600 text-xs align-middle">${itemNo}</td>
 
-        <td class="p-2 font-mono font-semibold text-slate-800 text-xs">${partNo}</td>
+        <td class="p-2 text-slate-800 font-medium text-xs break-words leading-snug align-middle">${desc}</td>
 
-        <td class="p-2 text-slate-800 font-medium text-xs">${desc}</td>
+        <td class="p-2 text-center font-mono text-xs align-middle">${qty}</td>
 
-        <td class="p-2 text-center text-xs">${matBadge}</td>
-
-        <td class="p-2 text-center font-mono text-xs">${qty}</td>
-
-        <td class="p-2 text-right font-mono text-xs">${priceDisplay}</td>
-
-        <td class="p-2 text-center">
+        <td class="p-1.5 text-center align-middle">
 
           ${isAdded ? `
 
-            <button type="button" onclick="addPartFromBom(${realIndex})" class="px-2 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-300 rounded font-semibold text-[11px] transition shadow-xs cursor-pointer flex items-center justify-center space-x-1 mx-auto" title="คลิกเพื่อเพิ่มจำนวน">
+            <button type="button" onclick="event.stopPropagation(); addPartFromBom(${realIndex})" class="px-2 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-300 rounded-lg font-semibold text-[11px] transition shadow-xs cursor-pointer inline-flex items-center justify-center space-x-0.5 whitespace-nowrap" title="แตะเพื่อเพิ่มจำนวน">
 
-              <span>✔ เลือกแล้ว</span>
+              <span>✔ แล้ว</span>
 
-              <span class="text-[9px] text-emerald-600 font-bold">+</span>
+              <span class="text-[10px] text-emerald-600 font-bold">+</span>
 
             </button>
 
           ` : `
 
-            <button type="button" onclick="addPartFromBom(${realIndex})" class="px-2.5 py-1 bg-red-600 hover:bg-red-500 text-white rounded font-bold text-[11px] transition shadow-sm cursor-pointer mx-auto flex items-center justify-center space-x-1">
-
-              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+            <button type="button" onclick="event.stopPropagation(); addPartFromBom(${realIndex})" class="px-2.5 py-1.5 bg-red-600 hover:bg-red-500 text-white rounded-lg font-bold text-[11px] transition shadow-sm cursor-pointer inline-flex items-center justify-center whitespace-nowrap">
 
               <span>+ เลือก</span>
 

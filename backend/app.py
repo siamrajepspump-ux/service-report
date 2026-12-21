@@ -1940,34 +1940,72 @@ def submit_and_generate(payload: SubmitPayload):
     if payload.form_instances and len(payload.form_instances) > 0:
 
         # Count frequency of each form code to decide if numbering suffix is needed
-
         code_counts = {}
-
         for inst in payload.form_instances:
-
             c = inst.get("code")
-
             code_counts[c] = code_counts.get(c, 0) + 1
 
+        # Build Pump Set ordering & equipment lookup map for structured PDF package ordering:
+        # FM-EPS-21 -> Pump Set 1 (SR, CR, INSP, PARTS, PHOTO) -> Pump Set 2 (...) -> FM-EPS-45
+        pump_sets_list = data.get("pump_sets") if isinstance(data.get("pump_sets"), list) else []
+        pump_set_rank = {}
+        pump_set_by_id = {}
+        for ps_idx, ps in enumerate(pump_sets_list):
+            if isinstance(ps, dict) and ps.get("id"):
+                ps_num = ps.get("num") if isinstance(ps.get("num"), int) else (ps_idx + 1)
+                pump_set_rank[ps["id"]] = ps_num
+                pump_set_by_id[ps["id"]] = ps
 
+        CODE_ORDER = {
+            "FM-EPS-21": 0,
+            "FM-EPS-23": 1,
+            "FM-EPS-22": 2,
+            "FM-EPS-31": 3,
+            "FM-EPS-25": 4,
+            "PHOTO_REPORT": 5,
+            "FM-EPS-45": 99
+        }
+
+        def _inst_sort_key(pair):
+            orig_i, inst_obj = pair
+            c = inst_obj.get("code") or ""
+            if c == "FM-EPS-21":
+                return (-1, 0, orig_i)
+            if c == "FM-EPS-45":
+                return (999999, 99, orig_i)
+            ps_id = inst_obj.get("pumpSetId") or ""
+            ps_num = pump_set_rank.get(ps_id, 1)
+            return (ps_num, CODE_ORDER.get(c, 50), orig_i)
+
+        ordered_instances = [inst for _, inst in sorted(enumerate(payload.form_instances), key=_inst_sort_key)]
+        first_pump_set_id = pump_sets_list[0].get("id") if (pump_sets_list and isinstance(pump_sets_list[0], dict)) else "pump_1"
 
         code_counters = {}
 
-        for idx, inst in enumerate(payload.form_instances, 1):
+        for idx, inst in enumerate(ordered_instances, 1):
 
             code = inst.get("code")
 
             code_counters[code] = code_counters.get(code, 0) + 1
 
-            inst_num = inst.get("num") or code_counters[code]
+            inst_num = code_counters[code]
 
             custom_label = (inst.get("customLabel") or "").strip()
 
-
-
             # Merge base data with instance-specific data
-
             inst_data = dict(data)
+
+            # Backfill equipment from Pump Set profile if attached
+            inst_ps_id = inst.get("pumpSetId")
+            if inst_ps_id and inst_ps_id in pump_set_by_id:
+                ps_obj = pump_set_by_id[inst_ps_id]
+                for eq_k in ["pump_brand", "pump_model", "serial_no", "pump_code",
+                             "motor_brand", "motor_kw", "motor_rpm", "motor_max_amp",
+                             "gear_brand", "gear_ratio", "gear_model", "gear_serial"]:
+                    if ps_obj.get(eq_k):
+                        inst_data[eq_k] = ps_obj[eq_k]
+                if not custom_label and ps_obj.get("label"):
+                    custom_label = ps_obj["label"]
 
             if inst.get("data") and isinstance(inst.get("data"), dict):
 
@@ -1975,7 +2013,7 @@ def submit_and_generate(payload: SubmitPayload):
 
                 # Instance / sheet-specific pump identity override
 
-                s_model = inst["data"].get("pump_model") or inst["data"].get("sheet_model")
+                s_model = inst["data"].get("pump_model") or inst["data"].get("sheet_model") or inst["data"].get("model")
 
                 if s_model:
 
@@ -2195,11 +2233,33 @@ def submit_and_generate(payload: SubmitPayload):
 
 
 
-                    # Get photos belonging to this specific instance
-                    inst_photos = inst_data.get("photos", [])
+                    # Get photos strictly isolated to this specific Pump Set / PHOTO_REPORT instance
+                    raw_inst_dict = inst.get("data") if isinstance(inst.get("data"), dict) else {}
+                    target_cover_id = inst.get("pumpSetId") or raw_inst_dict.get("cover_id") or ""
+                    is_first_pump_photo = (not target_cover_id) or (target_cover_id in (first_pump_set_id, "pump_1", "cover_1"))
+
+                    def _filter_photos_by_pump(photo_list):
+                        if not isinstance(photo_list, list):
+                            return []
+                        if not target_cover_id:
+                            return photo_list
+                        res_p = []
+                        for ph in photo_list:
+                            if not isinstance(ph, dict):
+                                continue
+                            cid = ph.get("cover_id") or ""
+                            if cid == target_cover_id:
+                                res_p.append(ph)
+                            elif is_first_pump_photo and cid in ("", "cover_1", "pump_1"):
+                                res_p.append(ph)
+                        return res_p
+
+                    if "photos" in raw_inst_dict and isinstance(raw_inst_dict.get("photos"), list):
+                        inst_photos = raw_inst_dict["photos"]
+                    else:
+                        inst_photos = _filter_photos_by_pump(data.get("photos") or [])
+
                     if not inst_photos:
-                        inst_photos = data.get("photos") or []
-                    if not inst_photos and not is_multi:
                         for meta_file in [
                             os.path.join(PHOTOS_DIR, ticket, "photos.json"),
                             os.path.join(DATA_DIR, "photos", ticket, "photos.json"),
@@ -2209,8 +2269,11 @@ def submit_and_generate(payload: SubmitPayload):
                             if os.path.exists(meta_file):
                                 try:
                                     with open(meta_file, "r", encoding="utf-8") as pf:
-                                        inst_photos = json.load(pf)
-                                        break
+                                        disk_photos = json.load(pf)
+                                        filtered_disk = _filter_photos_by_pump(disk_photos)
+                                        if filtered_disk:
+                                            inst_photos = filtered_disk
+                                            break
                                 except:
                                     pass
 

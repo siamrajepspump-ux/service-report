@@ -392,9 +392,9 @@
 
 
 
-      <!-- ================= แถบจัดการชุดใบงานในรายงานนี้ (JOB PACKAGE BAR) ================= -->
+      <!-- ================= แถบจัดการชุดใบงานในรายงานนี้ (2-ZONE JOB & PUMP SET BAR) ================= -->
 
-      <div id="jobPackageBarCard" class="bg-slate-900 rounded-2xl shadow-md border border-slate-800 p-3.5 sm:p-5 text-white">
+      <div id="jobPackageBarCard" class="bg-slate-900 rounded-2xl shadow-md border border-slate-800 p-3.5 sm:p-5 text-white space-y-3">
 
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
 
@@ -412,13 +412,13 @@
 
                 <h3 class="text-sm sm:text-base font-bold text-white tracking-tight">ชุดใบงานในรายงานนี้ (Forms in this Report)</h3>
 
-                <span id="packageCountBadge" class="bg-red-600 text-white text-xs px-2.5 py-0.5 rounded-full font-bold">3 ใบงาน</span>
+                <span id="packageCountBadge" class="bg-red-600 text-white text-xs px-2.5 py-0.5 rounded-full font-bold">0 ใบงาน</span>
 
               </div>
 
               <p class="text-[11px] sm:text-xs text-slate-300 mt-0.5">
 
-                คลิกเลือกแท็บใบงานด้านล่างเพื่อกรอกข้อมูล หรือกด <span class="text-emerald-400 font-bold">+ เพิ่มใบงาน</span> เพื่อเพิ่มใบงานที่ต้องการ (เพิ่ม Inspection ซ้ำได้หลายชุด)
+                เอกสารรวมมีอย่างละ 1 ใบ และแยกใบงานเทคนิคตาม <span class="text-sky-300 font-bold">ชุดปั๊มแต่ละตัว</span> เพื่อไม่ต้องกรอกข้อมูลปั๊มซ้ำ
 
               </p>
 
@@ -426,17 +426,21 @@
 
           </div>
 
-          
+          <div class="flex items-center flex-wrap gap-2 self-start sm:self-auto shrink-0">
 
-          <div class="flex items-center space-x-2 self-start sm:self-auto shrink-0">
+            <button type="button" onclick="addPumpSet()" class="bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-500 hover:to-blue-500 text-white font-bold px-3 sm:px-3.5 py-2 rounded-xl text-xs shadow-lg flex items-center space-x-1.5 transition cursor-pointer">
 
-            <!-- Prominent Add Form Button -->
+              <i data-lucide="plus-square" class="w-4 h-4 text-sky-200 shrink-0"></i>
 
-            <button type="button" onclick="openAddFormModal()" class="w-full sm:w-auto bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs sm:text-sm shadow-lg flex items-center justify-center space-x-2 transition transform hover:scale-[1.02] active:scale-95 cursor-pointer">
+              <span>+ เพิ่มปั๊มตัวใหม่</span>
 
-              <i data-lucide="plus-circle" class="w-4 h-4 sm:w-5 sm:h-5 text-emerald-200 shrink-0"></i>
+            </button>
 
-              <span>+ เพิ่มใบงาน (Add Form)</span>
+            <button type="button" onclick="openAddFormModal()" class="bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold px-3 sm:px-4 py-2 rounded-xl text-xs shadow-lg flex items-center space-x-1.5 transition cursor-pointer">
+
+              <i data-lucide="plus-circle" class="w-4 h-4 text-emerald-200 shrink-0"></i>
+
+              <span>+ เพิ่มใบงาน</span>
 
             </button>
 
@@ -444,20 +448,123 @@
 
         </div>
 
-
-
-        <!-- Dynamic Form Tabs Container (Horizontal swipeable on mobile, wrapping on desktop) -->
-
-        <div class="pt-3">
-
-          <div id="packageTabsContainer" class="flex items-center gap-2 overflow-x-auto pb-2 sm:pb-0 sm:flex-wrap touch-scroll scrollbar-none">
-
-            <!-- Populated via JavaScript renderPackageTabs() -->
-
+        <!-- ZONE 1: Job-Level Singleton Forms (1 each per Request) -->
+        <div class="flex flex-wrap items-center gap-2 pb-2.5 border-b border-slate-800/80">
+          <span class="text-[11px] font-semibold text-amber-300/90 flex items-center space-x-1 mr-1 shrink-0">
+            <i data-lucide="briefcase" class="w-3.5 h-3.5"></i>
+            <span>เอกสารรวม (อย่างละ 1 ใบ):</span>
+          </span>
+          <div id="jobLevelFormsBar" class="flex flex-wrap items-center gap-2">
+            <!-- Populated via renderPackageTabs() -->
           </div>
-
         </div>
 
+        <!-- ZONE 2: Pump Sets Tabs (Pump 1, Pump 2, ...) -->
+        <div class="space-y-2.5">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-[11px] font-semibold text-sky-300 flex items-center space-x-1 mr-1 shrink-0">
+              <i data-lucide="cpu" class="w-3.5 h-3.5"></i>
+              <span>ชุดปั๊มในใบงานนี้:</span>
+            </span>
+            <div id="pumpSetsBar" class="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0 sm:flex-wrap touch-scroll scrollbar-none">
+              <!-- Populated via renderPackageTabs() -->
+            </div>
+          </div>
+
+          <!-- ZONE 3: Forms inside the Active Pump Set -->
+          <div class="bg-slate-800/50 border border-slate-700/70 rounded-xl p-2.5 sm:p-3">
+            <div class="flex items-center justify-between mb-2">
+              <span id="activePumpSetFormsLabel" class="text-[11px] font-bold text-slate-300 flex items-center space-x-1.5">
+                <i data-lucide="folder-open" class="w-3.5 h-3.5 text-sky-400"></i>
+                <span>ใบงานในชุด ปั๊มตัวที่ 1:</span>
+              </span>
+            </div>
+            <div id="packageTabsContainer" class="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0 sm:flex-wrap touch-scroll scrollbar-none">
+              <!-- Populated via JavaScript renderPackageTabs() -->
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- ================= การ์ดข้อมูลประจำตัวปั๊มประจำชุด (COLLAPSIBLE PUMP SET PROFILE CARD) ================= -->
+      <div id="pumpSetProfileCard" class="hidden bg-white rounded-2xl shadow-sm border border-slate-200 border-l-4 border-l-blue-600 overflow-hidden">
+        <div onclick="togglePumpProfileCard()" class="px-4 py-2.5 bg-slate-50/90 hover:bg-slate-100/80 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 cursor-pointer select-none transition">
+          <div class="flex items-center flex-wrap gap-2">
+            <span id="pumpProfileColorDot" class="w-2.5 h-2.5 rounded-full bg-blue-600 shrink-0"></span>
+            <span id="pumpProfileTitle" class="text-xs sm:text-sm font-bold text-slate-800">ข้อมูลประจำตัว: ปั๊มตัวที่ 1</span>
+            <span id="pumpProfileSummary" class="text-[11px] text-slate-600 bg-white px-2 py-0.5 rounded-full border border-slate-200 font-medium">กรอกครั้งเดียว ซิงค์อัตโนมัติทุกใบงานในชุดนี้</span>
+          </div>
+          <div class="flex items-center space-x-1.5 text-xs text-slate-500 font-semibold">
+            <span id="pumpProfileToggleText">ซ่อน</span>
+            <i data-lucide="chevron-up" id="pumpProfileChevron" class="w-4 h-4 transition-transform"></i>
+          </div>
+        </div>
+
+        <div id="pumpProfileBody" class="p-3.5 sm:p-4 space-y-3 text-xs">
+          <!-- Row 1: Pump Details -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Pump Brand (ยี่ห้อปั๊ม)</label>
+              <select id="ps_pump_brand" onchange="onPumpProfileInput()" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-blue-500">
+                <option value="">-- เลือกยี่ห้อ --</option>
+                <option value="VIKING">VIKING</option>
+                <option value="GOULDS">GOULDS</option>
+                <option value="ROBUSCHI">ROBUSCHI</option>
+                <option value="SUNDYNE">SUNDYNE</option>
+                <option value="Other">อื่นๆ (ระบุในรุ่น)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Pump Model (รุ่นปั๊ม)</label>
+              <input type="text" id="ps_pump_model" oninput="onPumpProfileInput()" placeholder="เช่น KK4124A, 3196 STi..." class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white text-xs font-bold text-slate-800 focus:ring-2 focus:ring-blue-500">
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Serial No. (หมายเลขเครื่อง)</label>
+              <input type="text" id="ps_serial_no" oninput="onPumpProfileInput()" placeholder="S/N ปั๊ม..." class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white text-xs font-mono text-slate-800 focus:ring-2 focus:ring-blue-500">
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Pump Code / Tag No.</label>
+              <input type="text" id="ps_pump_code" oninput="onPumpProfileInput()" placeholder="เช่น P-101A..." class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white text-xs font-mono text-slate-800 focus:ring-2 focus:ring-blue-500">
+            </div>
+          </div>
+
+          <!-- Row 2: Motor & Gear Details -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 pt-2 border-t border-slate-100">
+            <div>
+              <label class="block text-[10px] font-semibold text-slate-500 mb-0.5">Motor Brand</label>
+              <input type="text" id="ps_motor_brand" oninput="onPumpProfileInput()" placeholder="SIEMENS..." class="w-full px-2 py-1 border border-slate-200 rounded text-xs bg-slate-50 focus:bg-white focus:ring-1 focus:ring-blue-500">
+            </div>
+            <div>
+              <label class="block text-[10px] font-semibold text-slate-500 mb-0.5">Motor kW</label>
+              <input type="text" id="ps_motor_kw" oninput="onPumpProfileInput()" placeholder="kW" class="w-full px-2 py-1 border border-slate-200 rounded text-xs bg-slate-50 focus:bg-white focus:ring-1 focus:ring-blue-500">
+            </div>
+            <div>
+              <label class="block text-[10px] font-semibold text-slate-500 mb-0.5">RPM</label>
+              <input type="text" id="ps_motor_rpm" oninput="onPumpProfileInput()" placeholder="1450" class="w-full px-2 py-1 border border-slate-200 rounded text-xs bg-slate-50 focus:bg-white focus:ring-1 focus:ring-blue-500">
+            </div>
+            <div>
+              <label class="block text-[10px] font-semibold text-slate-500 mb-0.5">Max Amp</label>
+              <input type="text" id="ps_motor_max_amp" oninput="onPumpProfileInput()" placeholder="A" class="w-full px-2 py-1 border border-slate-200 rounded text-xs bg-slate-50 focus:bg-white focus:ring-1 focus:ring-blue-500">
+            </div>
+            <div>
+              <label class="block text-[10px] font-semibold text-slate-500 mb-0.5">Gear Brand</label>
+              <input type="text" id="ps_gear_brand" oninput="onPumpProfileInput()" placeholder="SEW..." class="w-full px-2 py-1 border border-slate-200 rounded text-xs bg-slate-50 focus:bg-white focus:ring-1 focus:ring-blue-500">
+            </div>
+            <div>
+              <label class="block text-[10px] font-semibold text-slate-500 mb-0.5">Ratio</label>
+              <input type="text" id="ps_gear_ratio" oninput="onPumpProfileInput()" placeholder="1:5" class="w-full px-2 py-1 border border-slate-200 rounded text-xs bg-slate-50 focus:bg-white focus:ring-1 focus:ring-blue-500">
+            </div>
+            <div>
+              <label class="block text-[10px] font-semibold text-slate-500 mb-0.5">Gear Model</label>
+              <input type="text" id="ps_gear_model" oninput="onPumpProfileInput()" placeholder="Model" class="w-full px-2 py-1 border border-slate-200 rounded text-xs bg-slate-50 focus:bg-white focus:ring-1 focus:ring-blue-500">
+            </div>
+            <div>
+              <label class="block text-[10px] font-semibold text-slate-500 mb-0.5">Gear S/N</label>
+              <input type="text" id="ps_gear_serial" oninput="onPumpProfileInput()" placeholder="S/N" class="w-full px-2 py-1 border border-slate-200 rounded text-xs bg-slate-50 focus:bg-white focus:ring-1 focus:ring-blue-500">
+            </div>
+          </div>
+        </div>
       </div>
 
 
@@ -4510,7 +4617,7 @@
 
 
 
-  <script src="app.js?v=20261221_v48_clean_form_titles"></script>
+  <script src="app.js?v=20261221_v49_pump_sets_architecture"></script>
 
 
 

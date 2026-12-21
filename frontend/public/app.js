@@ -101,9 +101,533 @@ const state = {
 
   activeInstanceId: null,
 
+  pumpSets: [],
+
+  activePumpSetId: null,
+
+  pumpProfileCollapsed: false,
+
   packageViewMode: "tab" // "tab" (focused) or "all" (show all forms)
 
 };
+
+const JOB_LEVEL_CODES = ["FM-EPS-21", "FM-EPS-45"];
+
+const PUMP_SET_COLORS = [
+  { dot: "bg-blue-400", active: "bg-blue-600 text-white border-blue-400 ring-2 ring-blue-400/50", inactive: "bg-slate-800/90 text-slate-200 border-slate-700 hover:border-blue-500/70", cardBorder: "border-l-4 border-l-blue-500", badge: "bg-blue-500/20 text-blue-200" },
+  { dot: "bg-emerald-400", active: "bg-emerald-600 text-white border-emerald-400 ring-2 ring-emerald-400/50", inactive: "bg-slate-800/90 text-slate-200 border-slate-700 hover:border-emerald-500/70", cardBorder: "border-l-4 border-l-emerald-500", badge: "bg-emerald-500/20 text-emerald-200" },
+  { dot: "bg-amber-400", active: "bg-amber-600 text-white border-amber-400 ring-2 ring-amber-400/50", inactive: "bg-slate-800/90 text-slate-200 border-slate-700 hover:border-amber-500/70", cardBorder: "border-l-4 border-l-amber-500", badge: "bg-amber-500/20 text-amber-200" },
+  { dot: "bg-purple-400", active: "bg-purple-600 text-white border-purple-400 ring-2 ring-purple-400/50", inactive: "bg-slate-800/90 text-slate-200 border-slate-700 hover:border-purple-500/70", cardBorder: "border-l-4 border-l-purple-500", badge: "bg-purple-500/20 text-purple-200" },
+  { dot: "bg-rose-400", active: "bg-rose-600 text-white border-rose-400 ring-2 ring-rose-400/50", inactive: "bg-slate-800/90 text-slate-200 border-slate-700 hover:border-rose-500/70", cardBorder: "border-l-4 border-l-rose-500", badge: "bg-rose-500/20 text-rose-200" },
+  { dot: "bg-cyan-400", active: "bg-cyan-600 text-white border-cyan-400 ring-2 ring-cyan-400/50", inactive: "bg-slate-800/90 text-slate-200 border-slate-700 hover:border-cyan-500/70", cardBorder: "border-l-4 border-l-cyan-500", badge: "bg-cyan-500/20 text-cyan-200" }
+];
+
+function isJobLevelCode(code) {
+  return JOB_LEVEL_CODES.includes(code);
+}
+
+function getPumpSetColor(ps) {
+  const idx = Math.max(0, ((ps?.num || 1) - 1)) % PUMP_SET_COLORS.length;
+  return PUMP_SET_COLORS[idx];
+}
+
+function createDefaultPumpSet(num = 1, seed = {}) {
+  return {
+    id: seed.id || `pump_${num}`,
+    num: num,
+    label: seed.label || `ปั๊มตัวที่ ${num}`,
+    pump_brand: seed.pump_brand || "VIKING",
+    pump_model: seed.pump_model || "",
+    serial_no: seed.serial_no || "",
+    pump_code: seed.pump_code || "",
+    motor_brand: seed.motor_brand || "",
+    motor_kw: seed.motor_kw || "",
+    motor_rpm: seed.motor_rpm || "",
+    motor_max_amp: seed.motor_max_amp || "",
+    gear_brand: seed.gear_brand || "",
+    gear_ratio: seed.gear_ratio || "",
+    gear_model: seed.gear_model || "",
+    gear_serial: seed.gear_serial || ""
+  };
+}
+
+function ensurePumpSetsInitialized(seedData = null) {
+  if (!Array.isArray(state.pumpSets) || state.pumpSets.length === 0) {
+    let seed = {};
+    if (seedData && typeof seedData === "object") {
+      seed = {
+        pump_brand: seedData.pump_brand || seedData.brand || "VIKING",
+        pump_model: seedData.pump_model || seedData.model || "",
+        serial_no: seedData.serial_no || "",
+        pump_code: seedData.pump_code || "",
+        motor_brand: seedData.motor_brand || "",
+        motor_kw: seedData.motor_kw || "",
+        motor_rpm: seedData.motor_rpm || "",
+        motor_max_amp: seedData.motor_max_amp || "",
+        gear_brand: seedData.gear_brand || "",
+        gear_ratio: seedData.gear_ratio || "",
+        gear_model: seedData.gear_model || "",
+        gear_serial: seedData.gear_serial || ""
+      };
+    }
+    // Also check existing pump-level instances for equipment seed (legacy migration)
+    const firstPumpInst = (state.packageInstances || []).find(i => !isJobLevelCode(i.code) && i.data);
+    if (firstPumpInst && firstPumpInst.data) {
+      const idata = firstPumpInst.data;
+      if (!seed.pump_brand || seed.pump_brand === "VIKING") seed.pump_brand = idata.pump_brand || idata.sheet_brand || idata.brand || seed.pump_brand || "VIKING";
+      if (!seed.pump_model) seed.pump_model = idata.pump_model || idata.sheet_model || idata.model || "";
+      if (!seed.serial_no) seed.serial_no = idata.serial_no || idata.sheet_serial || "";
+      if (!seed.pump_code) seed.pump_code = idata.pump_code || idata.sheet_code || "";
+      if (!seed.motor_brand) seed.motor_brand = idata.motor_brand || "";
+      if (!seed.motor_kw) seed.motor_kw = idata.motor_kw || "";
+      if (!seed.motor_rpm) seed.motor_rpm = idata.motor_rpm || "";
+      if (!seed.motor_max_amp) seed.motor_max_amp = idata.motor_max_amp || "";
+      if (!seed.gear_brand) seed.gear_brand = idata.gear_brand || "";
+      if (!seed.gear_ratio) seed.gear_ratio = idata.gear_ratio || "";
+      if (!seed.gear_model) seed.gear_model = idata.gear_model || "";
+      if (!seed.gear_serial) seed.gear_serial = idata.gear_serial || "";
+    }
+    state.pumpSets = [createDefaultPumpSet(1, seed)];
+  }
+
+  const validIds = new Set(state.pumpSets.map(p => p.id));
+  const defaultPsId = state.pumpSets[0].id;
+  (state.packageInstances || []).forEach(inst => {
+    if (isJobLevelCode(inst.code)) {
+      inst.pumpSetId = null;
+    } else if (!inst.pumpSetId || !validIds.has(inst.pumpSetId)) {
+      inst.pumpSetId = defaultPsId;
+    }
+  });
+
+  if (!state.activePumpSetId || !validIds.has(state.activePumpSetId)) {
+    state.activePumpSetId = defaultPsId;
+  }
+  return state.pumpSets.find(p => p.id === state.activePumpSetId) || state.pumpSets[0];
+}
+
+function getActivePumpSet() {
+  return ensurePumpSetsInitialized();
+}
+
+function getPhotoSetKey(inst) {
+  return inst?.pumpSetId || state.activePumpSetId || "pump_1";
+}
+
+function filterPhotosForPumpSet(serverPhotos, pumpSetId) {
+  if (!Array.isArray(serverPhotos) || serverPhotos.length === 0) return [];
+  const firstPsId = (state.pumpSets && state.pumpSets[0]) ? state.pumpSets[0].id : "pump_1";
+  const isFirstPump = (pumpSetId === firstPsId || pumpSetId === "pump_1");
+  return serverPhotos.filter(p => {
+    const cid = p.cover_id || "";
+    if (cid === pumpSetId) return true;
+    if (isFirstPump && (!cid || cid === "cover_1" || cid === "pump_1")) return true;
+    return false;
+  });
+}
+
+function applyPumpProfileToInstanceData(inst, ps) {
+  if (!inst || !ps || isJobLevelCode(inst.code)) return;
+  if (!inst.data) inst.data = {};
+  const d = inst.data;
+  const brand = ps.pump_brand || "VIKING";
+  const brandUpper = brand.toUpperCase();
+  const isKnownBrand = ["VIKING", "GOULDS"].includes(brandUpper);
+
+  if (inst.code === "FM-EPS-23" || inst.code === "FM-EPS-22") {
+    d.pump_brand = brand;
+    d.pump_model = ps.pump_model || "";
+    d.serial_no = ps.serial_no || "";
+    d.pump_code = ps.pump_code || "";
+    d.sheet_model = ps.pump_model || "";
+    d.sheet_serial = ps.serial_no || "";
+    d.sheet_code = ps.pump_code || "";
+    d.motor_brand = ps.motor_brand || "";
+    d.motor_kw = ps.motor_kw || "";
+    d.motor_rpm = ps.motor_rpm || "";
+    d.motor_max_amp = ps.motor_max_amp || "";
+    d.gear_brand = ps.gear_brand || "";
+    d.gear_ratio = ps.gear_ratio || "";
+    d.gear_model = ps.gear_model || "";
+    d.gear_serial = ps.gear_serial || "";
+  } else if (inst.code === "FM-EPS-31") {
+    d.pump_brand = brand;
+    d.brand = brand;
+    d.sheet_brand = brand;
+    d.brand_select = isKnownBrand ? brandUpper : "OTHER";
+    d.brand_custom = isKnownBrand ? "" : brand;
+    d.pump_model = ps.pump_model || "";
+    d.model = ps.pump_model || "";
+    d.sheet_model = ps.pump_model || "";
+    d.inspModelInput = ps.pump_model || "";
+    d.serial_no = ps.serial_no || "";
+    d.sheet_serial = ps.serial_no || "";
+    d.pump_code = ps.pump_code || "";
+    d.sheet_code = ps.pump_code || "";
+  } else if (inst.code === "FM-EPS-25") {
+    d.pump_brand = brand;
+    d.parts_brand = isKnownBrand ? brandUpper : "OTHER";
+    d.parts_brand_custom = isKnownBrand ? "" : brand;
+    d.pump_model = ps.pump_model || "";
+    d.sheet_model = ps.pump_model || "";
+    d.parts_model_input = ps.pump_model || "";
+    d.serial_no = ps.serial_no || "";
+    d.sheet_serial = ps.serial_no || "";
+    d.pump_code = ps.pump_code || "";
+    d.sheet_code = ps.pump_code || "";
+  } else if (inst.code === "PHOTO_REPORT") {
+    d.pump_brand = brand;
+    d.brand = brand;
+    d.model = ps.pump_model || "";
+    d.pump_model = ps.pump_model || "";
+    d.serial_no = ps.serial_no || "";
+  }
+}
+
+function applyPumpProfileToActiveDom(ps) {
+  const activeInst = state.packageInstances.find(i => i.id === state.activeInstanceId);
+  if (!activeInst || !ps || isJobLevelCode(activeInst.code) || activeInst.pumpSetId !== ps.id) return;
+  const setVal = (id, val) => {
+    const el = document.getElementById(id);
+    if (el && document.activeElement !== el) el.value = val || "";
+  };
+  const brand = ps.pump_brand || "VIKING";
+  const brandUpper = brand.toUpperCase();
+  const isKnownBrand = ["VIKING", "GOULDS"].includes(brandUpper);
+
+  if (activeInst.code === "FM-EPS-23") {
+    setVal("sr_pump_brand", brand);
+    setVal("sr_pump_model", ps.pump_model);
+    setVal("sr_serial_no", ps.serial_no);
+    setVal("sr_pump_code", ps.pump_code);
+    setVal("sr_motor_brand", ps.motor_brand);
+    setVal("sr_motor_kw", ps.motor_kw);
+    setVal("sr_motor_rpm", ps.motor_rpm);
+    setVal("sr_motor_max_amp", ps.motor_max_amp);
+    setVal("sr_gear_brand", ps.gear_brand);
+    setVal("sr_gear_ratio", ps.gear_ratio);
+    setVal("sr_gear_model", ps.gear_model);
+    setVal("sr_gear_serial", ps.gear_serial);
+  } else if (activeInst.code === "FM-EPS-22") {
+    setVal("cr_pump_brand", brand);
+    setVal("cr_sheet_model", ps.pump_model);
+    setVal("cr_sheet_serial", ps.serial_no);
+    setVal("cr_sheet_code", ps.pump_code);
+    setVal("cr_motor_brand", ps.motor_brand);
+    setVal("cr_motor_kw", ps.motor_kw);
+    setVal("cr_motor_rpm", ps.motor_rpm);
+    setVal("cr_motor_max_amp", ps.motor_max_amp);
+    setVal("cr_gear_brand", ps.gear_brand);
+    setVal("cr_gear_ratio", ps.gear_ratio);
+    setVal("cr_gear_model", ps.gear_model);
+    setVal("cr_gear_serial", ps.gear_serial);
+  } else if (activeInst.code === "FM-EPS-31") {
+    setVal("insp_sheet_brand", brand);
+    setVal("insp_sheet_model", ps.pump_model);
+    setVal("insp_sheet_serial", ps.serial_no);
+    setVal("insp_sheet_code", ps.pump_code);
+    setVal("inspModelInput", ps.pump_model);
+    const bs = document.getElementById("inspBrandSelect");
+    if (bs && document.activeElement !== bs) {
+      bs.value = isKnownBrand ? brandUpper : "OTHER";
+      setVal("inspBrandCustomInput", isKnownBrand ? "" : brand);
+      if (typeof onBrandChange === "function") onBrandChange();
+    }
+  } else if (activeInst.code === "FM-EPS-25") {
+    setVal("parts_sheet_model", ps.pump_model);
+    setVal("parts_sheet_serial", ps.serial_no);
+    setVal("parts_sheet_code", ps.pump_code);
+    setVal("partsModelInput", ps.pump_model);
+    const pbs = document.getElementById("partsBrandSelect");
+    if (pbs && document.activeElement !== pbs) {
+      pbs.value = isKnownBrand ? brandUpper : "OTHER";
+      setVal("partsBrandCustomInput", isKnownBrand ? "" : brand);
+      if (typeof onPartsBrandChange === "function") onPartsBrandChange();
+    }
+  } else if (activeInst.code === "PHOTO_REPORT") {
+    setVal("photo_pump", brand);
+    setVal("photo_model", ps.pump_model);
+    setVal("photo_serial", ps.serial_no);
+    const titleDisp = document.getElementById("currentCoverTitleDisplay");
+    const upDisp = document.getElementById("uploadCoverTargetDisplay");
+    const dispLabel = ps.pump_model ? `${ps.label} (${ps.pump_model})` : ps.label;
+    if (titleDisp) titleDisp.innerText = dispLabel;
+    if (upDisp) upDisp.innerText = dispLabel;
+  }
+}
+
+function syncEquipmentFromFormToPumpSet(inst) {
+  if (!inst || !inst.data || isJobLevelCode(inst.code) || !inst.pumpSetId) return;
+  const ps = state.pumpSets.find(p => p.id === inst.pumpSetId);
+  if (!ps) return;
+  const d = inst.data;
+  let changed = false;
+  const pull = (psKey, val) => {
+    if (val !== undefined && val !== null && String(val).trim() !== "" && ps[psKey] !== String(val).trim()) {
+      ps[psKey] = String(val).trim();
+      changed = true;
+    }
+  };
+  if (inst.code === "FM-EPS-23" || inst.code === "FM-EPS-22") {
+    pull("pump_brand", d.pump_brand);
+    pull("pump_model", d.pump_model || d.sheet_model);
+    pull("serial_no", d.serial_no || d.sheet_serial);
+    pull("pump_code", d.pump_code || d.sheet_code);
+    pull("motor_brand", d.motor_brand);
+    pull("motor_kw", d.motor_kw);
+    pull("motor_rpm", d.motor_rpm);
+    pull("motor_max_amp", d.motor_max_amp);
+    pull("gear_brand", d.gear_brand);
+    pull("gear_ratio", d.gear_ratio);
+    pull("gear_model", d.gear_model);
+    pull("gear_serial", d.gear_serial);
+  } else if (inst.code === "FM-EPS-31") {
+    pull("pump_brand", d.sheet_brand || d.pump_brand || d.brand);
+    pull("pump_model", d.sheet_model || d.pump_model || d.model);
+    pull("serial_no", d.sheet_serial || d.serial_no);
+    pull("pump_code", d.sheet_code || d.pump_code);
+  } else if (inst.code === "FM-EPS-25") {
+    pull("pump_brand", d.pump_brand || d.parts_brand_custom || d.parts_brand);
+    pull("pump_model", d.sheet_model || d.pump_model);
+    pull("serial_no", d.sheet_serial || d.serial_no);
+    pull("pump_code", d.sheet_code || d.pump_code);
+  } else if (inst.code === "PHOTO_REPORT") {
+    pull("pump_brand", d.pump_brand || d.brand);
+    pull("pump_model", d.model || d.pump_model);
+    pull("serial_no", d.serial_no);
+  }
+  if (changed) {
+    // Propagate updated equipment profile to sibling forms in the SAME pump set
+    state.packageInstances.forEach(sib => {
+      if (sib.id !== inst.id && !isJobLevelCode(sib.code) && sib.pumpSetId === ps.id) {
+        applyPumpProfileToInstanceData(sib, ps);
+      }
+    });
+    renderPumpProfileCard();
+  }
+}
+
+function togglePumpProfileCard() {
+  state.pumpProfileCollapsed = !state.pumpProfileCollapsed;
+  renderPumpProfileCard();
+}
+
+function renderPumpProfileCard() {
+  const card = document.getElementById("pumpSetProfileCard");
+  if (!card) return;
+  const activePs = ensurePumpSetsInitialized();
+  const activeInst = state.packageInstances.find(i => i.id === state.activeInstanceId);
+
+  // Hide Pump Profile Card when viewing Job-Level forms (Service Expense / Satisfaction)
+  if (activeInst && isJobLevelCode(activeInst.code)) {
+    card.classList.add("hidden");
+    return;
+  }
+  card.classList.remove("hidden");
+
+  const color = getPumpSetColor(activePs);
+  card.className = `bg-white rounded-xl shadow-sm border border-slate-200 ${color.cardBorder} overflow-hidden transition-all`;
+
+  const dot = document.getElementById("pumpProfileColorDot");
+  if (dot) dot.className = `w-3 h-3 rounded-full ${color.dot} shrink-0`;
+
+  const titleEl = document.getElementById("pumpProfileTitle");
+  if (titleEl) titleEl.innerText = `ข้อมูลอุปกรณ์ประจำ${activePs.label} (กรอกครั้งเดียว ซิงค์ทุกใบในชุดนี้)`;
+
+  const summaryParts = [];
+  if (activePs.pump_brand) summaryParts.push(activePs.pump_brand);
+  if (activePs.pump_model) summaryParts.push(activePs.pump_model);
+  if (activePs.serial_no) summaryParts.push(`S/N: ${activePs.serial_no}`);
+  if (activePs.pump_code) summaryParts.push(`Code: ${activePs.pump_code}`);
+  const summaryEl = document.getElementById("pumpProfileSummary");
+  if (summaryEl) {
+    summaryEl.innerText = summaryParts.length > 0 ? summaryParts.join(" • ") : "ยังไม่ได้ระบุรุ่นปั๊ม";
+  }
+
+  const fields = [
+    ["ps_pump_brand", activePs.pump_brand || "VIKING"],
+    ["ps_pump_model", activePs.pump_model || ""],
+    ["ps_serial_no", activePs.serial_no || ""],
+    ["ps_pump_code", activePs.pump_code || ""],
+    ["ps_motor_brand", activePs.motor_brand || ""],
+    ["ps_motor_kw", activePs.motor_kw || ""],
+    ["ps_motor_rpm", activePs.motor_rpm || ""],
+    ["ps_motor_max_amp", activePs.motor_max_amp || ""],
+    ["ps_gear_brand", activePs.gear_brand || ""],
+    ["ps_gear_ratio", activePs.gear_ratio || ""],
+    ["ps_gear_model", activePs.gear_model || ""],
+    ["ps_gear_serial", activePs.gear_serial || ""]
+  ];
+  fields.forEach(([id, val]) => {
+    const el = document.getElementById(id);
+    if (el && document.activeElement !== el) el.value = val;
+  });
+
+  const body = document.getElementById("pumpProfileBody");
+  const toggleText = document.getElementById("pumpProfileToggleText");
+  const chevron = document.getElementById("pumpProfileChevron");
+  if (body) body.classList.toggle("hidden", !!state.pumpProfileCollapsed);
+  if (toggleText) toggleText.innerText = state.pumpProfileCollapsed ? "แสดง" : "ซ่อน";
+  if (chevron) chevron.style.transform = state.pumpProfileCollapsed ? "rotate(180deg)" : "rotate(0deg)";
+}
+
+function onPumpProfileInput() {
+  const activePs = getActivePumpSet();
+  if (!activePs) return;
+  activePs.pump_brand = document.getElementById("ps_pump_brand")?.value?.trim() || "VIKING";
+  activePs.pump_model = document.getElementById("ps_pump_model")?.value?.trim() || "";
+  activePs.serial_no = document.getElementById("ps_serial_no")?.value?.trim() || "";
+  activePs.pump_code = document.getElementById("ps_pump_code")?.value?.trim() || "";
+  activePs.motor_brand = document.getElementById("ps_motor_brand")?.value?.trim() || "";
+  activePs.motor_kw = document.getElementById("ps_motor_kw")?.value?.trim() || "";
+  activePs.motor_rpm = document.getElementById("ps_motor_rpm")?.value?.trim() || "";
+  activePs.motor_max_amp = document.getElementById("ps_motor_max_amp")?.value?.trim() || "";
+  activePs.gear_brand = document.getElementById("ps_gear_brand")?.value?.trim() || "";
+  activePs.gear_ratio = document.getElementById("ps_gear_ratio")?.value?.trim() || "";
+  activePs.gear_model = document.getElementById("ps_gear_model")?.value?.trim() || "";
+  activePs.gear_serial = document.getElementById("ps_gear_serial")?.value?.trim() || "";
+
+  // Live propagate to all forms inside THIS Pump Set
+  state.packageInstances.forEach(inst => {
+    if (!isJobLevelCode(inst.code) && inst.pumpSetId === activePs.id) {
+      applyPumpProfileToInstanceData(inst, activePs);
+    }
+  });
+  applyPumpProfileToActiveDom(activePs);
+
+  // Update summary & Pump Set tab label without stealing focus
+  const summaryParts = [];
+  if (activePs.pump_brand) summaryParts.push(activePs.pump_brand);
+  if (activePs.pump_model) summaryParts.push(activePs.pump_model);
+  if (activePs.serial_no) summaryParts.push(`S/N: ${activePs.serial_no}`);
+  if (activePs.pump_code) summaryParts.push(`Code: ${activePs.pump_code}`);
+  const summaryEl = document.getElementById("pumpProfileSummary");
+  if (summaryEl) summaryEl.innerText = summaryParts.length > 0 ? summaryParts.join(" • ") : "ยังไม่ได้ระบุรุ่นปั๊ม";
+  renderPumpSetsBarOnly();
+  if (typeof scheduleAutoSaveDraft === "function") scheduleAutoSaveDraft();
+}
+
+function addPumpSet() {
+  saveCurrentActiveInstanceData();
+  ensurePumpSetsInitialized();
+  let nextNum = Math.max(0, ...state.pumpSets.map(p => p.num || 1)) + 1;
+  let newId = `pump_${nextNum}`;
+  while (state.pumpSets.some(p => p.id === newId)) {
+    nextNum++;
+    newId = `pump_${nextNum}`;
+  }
+  const newPs = createDefaultPumpSet(nextNum, { id: newId });
+  state.pumpSets.push(newPs);
+  state.activePumpSetId = newPs.id;
+  state.pumpProfileCollapsed = false;
+  state.activeInstanceId = null;
+  renderPackageTabs();
+  applyPackageViewMode();
+  syncDraftAfterFormChange();
+  setTimeout(() => {
+    const mEl = document.getElementById("ps_pump_model");
+    if (mEl) mEl.focus();
+  }, 50);
+  showToast(`เพิ่มชุด "${newPs.label}" เรียบร้อยแล้ว กรอกรุ่นปั๊มด้านบนแล้วเลือกใบงานที่ต้องการได้เลย`);
+}
+
+function selectPumpSet(pumpSetId) {
+  if (!pumpSetId) return;
+  saveCurrentActiveInstanceData();
+  ensurePumpSetsInitialized();
+  const targetPs = state.pumpSets.find(p => p.id === pumpSetId);
+  if (!targetPs) return;
+  state.activePumpSetId = pumpSetId;
+  const firstFormInSet = state.packageInstances.find(i => !isJobLevelCode(i.code) && i.pumpSetId === pumpSetId);
+  if (firstFormInSet) {
+    selectPackageInstance(firstFormInSet.id);
+  } else {
+    state.activeInstanceId = null;
+    renderPackageTabs();
+    applyPackageViewMode();
+  }
+}
+
+function removePumpSet(pumpSetId) {
+  ensurePumpSetsInitialized();
+  const ps = state.pumpSets.find(p => p.id === pumpSetId);
+  if (!ps) return;
+  const formsInSet = state.packageInstances.filter(i => !isJobLevelCode(i.code) && i.pumpSetId === pumpSetId);
+  if (state.pumpSets.length <= 1) {
+    if (formsInSet.length === 0) {
+      showToast("ต้องมีชุดปั๊มอย่างน้อย 1 ชุดในรายงานนี้");
+      return;
+    }
+    if (!confirm(`ต้องการล้างใบงานทั้งหมดใน "${ps.label}" (${formsInSet.length} ใบงาน) ใช่หรือไม่?`)) return;
+    state.packageInstances = state.packageInstances.filter(i => i.pumpSetId !== pumpSetId);
+    state.activeInstanceId = null;
+    renderPackageTabs();
+    applyPackageViewMode();
+    syncDraftAfterFormChange();
+    showToast(`ล้างใบงานใน "${ps.label}" เรียบร้อยแล้ว`);
+    return;
+  }
+  if (!confirm(`ต้องการลบชุด "${ps.label}" พร้อมใบงานทั้งหมดในชุดนี้ (${formsInSet.length} ใบงาน) ใช่หรือไม่?`)) return;
+  state.packageInstances = state.packageInstances.filter(i => i.pumpSetId !== pumpSetId);
+  state.pumpSets = state.pumpSets.filter(p => p.id !== pumpSetId);
+  if (state.activePumpSetId === pumpSetId) {
+    state.activePumpSetId = state.pumpSets[0].id;
+  }
+  const stillActive = state.packageInstances.find(i => i.id === state.activeInstanceId);
+  if (!stillActive) {
+    const nextInActiveSet = state.packageInstances.find(i => !isJobLevelCode(i.code) && i.pumpSetId === state.activePumpSetId);
+    state.activeInstanceId = nextInActiveSet ? nextInActiveSet.id : null;
+  }
+  renderPackageTabs();
+  if (state.activeInstanceId) {
+    selectPackageInstance(state.activeInstanceId);
+  } else {
+    applyPackageViewMode();
+  }
+  syncDraftAfterFormChange();
+  showToast(`ลบชุด "${ps.label}" เรียบร้อยแล้ว`);
+}
+
+function renderPumpSetsBarOnly() {
+  const bar = document.getElementById("pumpSetsBar");
+  if (!bar) return;
+  const activePs = ensurePumpSetsInitialized();
+  const activeInst = state.packageInstances.find(i => i.id === state.activeInstanceId);
+  const isJobLevelActive = !!(activeInst && isJobLevelCode(activeInst.code));
+
+  const pillsHtml = state.pumpSets.map(ps => {
+    const color = getPumpSetColor(ps);
+    const formsCount = state.packageInstances.filter(i => !isJobLevelCode(i.code) && i.pumpSetId === ps.id).length;
+    const isActive = !isJobLevelActive && ps.id === activePs.id;
+    const modelTag = ps.pump_model ? ` <span class="opacity-90 font-normal">(${ps.pump_model})</span>` : "";
+    return `
+      <div onclick="selectPumpSet('${ps.id}')"
+           class="group cursor-pointer px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold border flex items-center space-x-2 transition shrink-0 whitespace-nowrap ${isActive ? color.active + ' shadow-md' : color.inactive}">
+        <span class="w-2.5 h-2.5 rounded-full ${isActive ? 'bg-white' : color.dot} shrink-0"></span>
+        <span>${ps.label}${modelTag}</span>
+        <span class="text-[10px] px-1.5 py-0.5 rounded-full font-semibold ${isActive ? 'bg-black/20 text-white' : color.badge}">${formsCount} ใบ</span>
+        ${state.pumpSets.length > 1 ? `
+          <button type="button" onclick="event.stopPropagation(); removePumpSet('${ps.id}')" title="ลบชุด${ps.label}" class="ml-0.5 p-0.5 rounded-full hover:bg-black/25 text-white/80 hover:text-white transition cursor-pointer">
+            <i data-lucide="x" class="w-3 h-3"></i>
+          </button>
+        ` : ""}
+      </div>
+    `;
+  }).join("");
+
+  const nextNum = Math.max(0, ...state.pumpSets.map(p => p.num || 1)) + 1;
+  bar.innerHTML = pillsHtml + `
+    <button type="button" onclick="addPumpSet()" class="px-2.5 py-1.5 rounded-xl bg-slate-800/80 hover:bg-blue-600/30 border border-dashed border-slate-600 hover:border-blue-400 text-blue-300 hover:text-white text-xs font-semibold flex items-center space-x-1 transition cursor-pointer shrink-0 whitespace-nowrap">
+      <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+      <span>เพิ่มปั๊มตัวที่ ${nextNum}</span>
+    </button>
+  `;
+  const activeFormsLbl = document.getElementById("activePumpSetFormsLabel");
+  if (activeFormsLbl) {
+    activeFormsLbl.innerText = `ใบงานในชุด ${activePs.label}${activePs.pump_model ? ' (' + activePs.pump_model + ')' : ''}:`;
+  }
+  initIcons();
+}
 
 
 
@@ -956,7 +1480,9 @@ function goToPhotoReport() {
 
   switchTab("tab-service-report");
 
-  let photoInst = state.packageInstances.find(i => i.code === "PHOTO_REPORT");
+  const activePs = getActivePumpSet();
+
+  let photoInst = state.packageInstances.find(i => i.code === "PHOTO_REPORT" && i.pumpSetId === activePs.id);
 
   if (!photoInst) {
 
@@ -1157,174 +1683,151 @@ const FORM_DEFS = {
 
 
 function renderPackageTabs() {
-
   const container = document.getElementById("packageTabsContainer");
-
   const countBadge = document.getElementById("packageCountBadge");
-
+  const jobLevelBar = document.getElementById("jobLevelFormsBar");
   if (!container) return;
 
-
+  const activePs = ensurePumpSetsInitialized();
 
   if (countBadge) {
-
-    countBadge.innerText = `${state.packageInstances.length} ใบงาน`;
-
+    const pumpCountText = state.pumpSets.length > 1 ? ` • ${state.pumpSets.length} ปั๊ม` : "";
+    countBadge.innerText = `${state.packageInstances.length} ใบงาน${pumpCountText}`;
   }
 
-
-
-    // Update modal count badges
+  // Update modal count badges
   updateAddFormModalBadges();
 
-  if (state.packageInstances.length === 0) {
-
-    container.innerHTML = `
-
-      <div class="flex items-center space-x-2 py-1 text-xs">
-
-        <span class="text-slate-400 italic">ยังไม่มีใบงานในรายงานนี้</span>
-
-        <button type="button" onclick="openAddFormModal()" class="px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold transition flex items-center space-x-1.5 shadow-md cursor-pointer">
-
-          <i data-lucide="plus-circle" class="w-4 h-4"></i>
-
-          <span>+ เลือกใบงาน (Choose Form)</span>
-
-        </button>
-
-      </div>
-
-    `;
-
-    initIcons();
-
-    return;
-
+  // ZONE 1: Job-Level Singleton Forms (FM-EPS-21, FM-EPS-45)
+  if (jobLevelBar) {
+    jobLevelBar.innerHTML = JOB_LEVEL_CODES.map(code => {
+      const def = FORM_DEFS[code] || { shortTitle: code, icon: "file", badgeBg: "bg-slate-600" };
+      const existingInst = state.packageInstances.find(i => i.code === code);
+      const isActive = existingInst && existingInst.id === state.activeInstanceId;
+      if (existingInst) {
+        return `
+          <div onclick="selectPackageInstance('${existingInst.id}')"
+               class="group cursor-pointer ${isActive ? 'bg-gradient-to-r from-amber-500 to-orange-600 text-white font-bold ring-2 ring-amber-300/80 shadow-md' : 'bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700'} px-3 py-1.5 rounded-xl text-xs sm:text-sm flex items-center space-x-2 transition shrink-0 whitespace-nowrap">
+            <span class="w-2 h-2 rounded-full ${isActive ? 'bg-white' : def.badgeBg} shrink-0"></span>
+            <i data-lucide="${def.icon}" class="w-3.5 h-3.5 ${isActive ? 'text-yellow-100' : 'text-amber-300'} shrink-0"></i>
+            <span class="font-semibold">${def.shortTitle}</span>
+            <span class="text-[10px] px-1.5 py-0.5 rounded-full ${isActive ? 'bg-black/20 text-white' : 'bg-emerald-500/20 text-emerald-300'}">มีแล้ว</span>
+            <button type="button" onclick="event.stopPropagation(); removeFormFromPackage('${existingInst.id}')" title="ลบใบงานนี้" class="ml-0.5 p-0.5 rounded-full hover:bg-black/25 text-white/80 hover:text-white transition cursor-pointer">
+              <i data-lucide="x" class="w-3 h-3"></i>
+            </button>
+          </div>
+        `;
+      } else {
+        return `
+          <button type="button" onclick="addFormToPackage('${code}')"
+                  class="px-3 py-1.5 rounded-xl bg-slate-800/60 hover:bg-slate-700 border border-dashed border-slate-600 hover:border-amber-400 text-slate-300 hover:text-white text-xs sm:text-sm flex items-center space-x-1.5 transition cursor-pointer shrink-0 whitespace-nowrap">
+            <i data-lucide="plus-circle" class="w-3.5 h-3.5 text-amber-400"></i>
+            <span>${def.shortTitle}</span>
+          </button>
+        `;
+      }
+    }).join("");
   }
 
+  // ZONE 2: Pump Sets Tabs Bar
+  renderPumpSetsBarOnly();
 
+  // ZONE 3: Forms inside the active Pump Set
+  const pumpForms = state.packageInstances.filter(i => !isJobLevelCode(i.code) && i.pumpSetId === activePs.id);
 
-  const html = state.packageInstances.map((inst, idx) => {
+  if (pumpForms.length === 0) {
+    container.innerHTML = `
+      <div class="flex flex-wrap items-center gap-2 py-1 text-xs">
+        <span class="text-slate-400 italic">ยังไม่มีใบงานในชุด ${activePs.label}</span>
+        <button type="button" onclick="openAddFormModal()" class="px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold transition flex items-center space-x-1.5 shadow-md cursor-pointer">
+          <i data-lucide="plus-circle" class="w-4 h-4"></i>
+          <span>+ เลือกใบงานให้ ${activePs.label}</span>
+        </button>
+      </div>
+    `;
+    renderPumpProfileCard();
+    initIcons();
+    return;
+  }
 
+  const html = pumpForms.map((inst, idx) => {
     const def = FORM_DEFS[inst.code] || { badgeBg: "bg-slate-600", icon: "file", shortTitle: inst.code };
-
     const isActive = inst.id === state.activeInstanceId;
-
-    const sameCodeCount = state.packageInstances.filter(i => i.code === inst.code).length;
-
-    const numTag = (sameCodeCount > 1 || inst.num > 1) ? ` #${inst.num || (idx + 1)}` : "";
-
-    const customTag = inst.customLabel ? ` <span class="opacity-90 font-normal">(${inst.customLabel})</span>` : "";
-
-    const canDelete = true;
-
-
+    const sameCodeInSet = pumpForms.filter(i => i.code === inst.code);
+    const sameIdx = sameCodeInSet.findIndex(i => i.id === inst.id) + 1;
+    const numTag = sameCodeInSet.length > 1 ? ` #${sameIdx}` : "";
+    const showCustom = inst.customLabel && inst.customLabel !== activePs.label && !inst.customLabel.startsWith("ปั๊มตัวที่");
+    const customTag = showCustom ? ` <span class="opacity-90 font-normal">(${inst.customLabel})</span>` : "";
 
     if (isActive) {
-
       return `
-
         <div onclick="selectPackageInstance('${inst.id}')" 
-
              class="group cursor-pointer bg-gradient-to-r from-red-600 to-rose-600 text-white font-bold px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm shadow-md ring-2 ring-red-400/80 flex items-center space-x-1.5 sm:space-x-2 transition transform hover:scale-[1.01] shrink-0 whitespace-nowrap">
-
           <i data-lucide="${def.icon}" class="w-4 h-4 text-yellow-300 shrink-0"></i>
-
           <span>${def.shortTitle}${numTag}</span>
-
           ${customTag}
-
-          ${canDelete ? `
-
-            <button type="button" onclick="event.stopPropagation(); removeFormFromPackage('${inst.id}')" title="ลบใบงานนี้" class="ml-1 p-1 rounded-full hover:bg-black/20 text-white/90 hover:text-white transition cursor-pointer">
-
-              <i data-lucide="x" class="w-3.5 h-3.5"></i>
-
-            </button>
-
-          ` : ""}
-
+          <button type="button" onclick="event.stopPropagation(); removeFormFromPackage('${inst.id}')" title="ลบใบงานนี้" class="ml-1 p-1 rounded-full hover:bg-black/20 text-white/90 hover:text-white transition cursor-pointer">
+            <i data-lucide="x" class="w-3.5 h-3.5"></i>
+          </button>
         </div>
-
       `;
-
     } else {
-
       return `
-
         <div onclick="selectPackageInstance('${inst.id}')" 
-
              class="group cursor-pointer bg-slate-800 hover:bg-slate-700 hover:border-slate-600 text-slate-200 px-3 sm:px-3 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm border border-slate-700/80 flex items-center space-x-1.5 sm:space-x-2 transition shrink-0 whitespace-nowrap">
-
           <span class="w-2 h-2 rounded-full ${def.badgeBg} shrink-0"></span>
-
           <i data-lucide="${def.icon}" class="w-3.5 h-3.5 text-slate-400 group-hover:text-white shrink-0"></i>
-
           <span class="font-medium">${def.shortTitle}${numTag}</span>
-
           ${customTag}
-
-          ${canDelete ? `
-
-            <button type="button" onclick="event.stopPropagation(); removeFormFromPackage('${inst.id}')" title="ลบใบงานนี้" class="ml-1 p-1 rounded-full hover:bg-red-500/30 text-slate-400 hover:text-red-300 transition opacity-70 hover:opacity-100 hover:text-red-300 cursor-pointer">
-
-              <i data-lucide="x" class="w-3 h-3"></i>
-
-            </button>
-
-          ` : ""}
-
+          <button type="button" onclick="event.stopPropagation(); removeFormFromPackage('${inst.id}')" title="ลบใบงานนี้" class="ml-1 p-1 rounded-full hover:bg-red-500/30 text-slate-400 hover:text-red-300 transition opacity-70 hover:opacity-100 cursor-pointer">
+            <i data-lucide="x" class="w-3 h-3"></i>
+          </button>
         </div>
-
       `;
-
     }
-
   }).join("");
 
-
-
   container.innerHTML = html + `
-
-    <button type="button" onclick="openAddFormModal()" title="เพิ่มใบงานใหม่" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-emerald-400 hover:text-white transition flex items-center space-x-1 text-xs cursor-pointer">
-
+    <button type="button" onclick="openAddFormModal()" title="เพิ่มใบงานในชุดนี้" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-emerald-400 hover:text-white transition flex items-center space-x-1 text-xs cursor-pointer shrink-0">
       <i data-lucide="plus" class="w-4 h-4"></i>
-
       <span class="hidden sm:inline">เพิ่มใบงาน</span>
-
     </button>
-
-    <button type="button" onclick="clearAllFormsInPackage()" title="ลบใบงานทั้งหมดในชุดรายงานนี้" class="p-2 rounded-xl bg-slate-800/80 hover:bg-rose-900/60 border border-slate-700/80 hover:border-rose-600 text-slate-400 hover:text-rose-200 transition flex items-center space-x-1 text-xs cursor-pointer ml-1" title="ลบใบงานทั้งหมด">
-
+    <button type="button" onclick="clearAllFormsInPackage()" title="ลบใบงานทั้งหมดในชุดรายงานนี้" class="p-2 rounded-xl bg-slate-800/80 hover:bg-rose-900/60 border border-slate-700/80 hover:border-rose-600 text-slate-400 hover:text-rose-200 transition flex items-center space-x-1 text-xs cursor-pointer ml-1 shrink-0">
       <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-
       <span class="hidden md:inline">ล้างทั้งหมด</span>
-
     </button>
-
   `;
 
-
-
+  renderPumpProfileCard();
   initIcons();
-
 }
-
-
 
 function updateAddFormModalBadges() {
   if (typeof FORM_DEFS === "undefined") return;
+  const activePs = ensurePumpSetsInitialized();
   Object.keys(FORM_DEFS).forEach(code => {
-    const cnt = state.packageInstances ? state.packageInstances.filter(i => i.code === code).length : 0;
+    const isJob = isJobLevelCode(code);
+    const cnt = state.packageInstances
+      ? state.packageInstances.filter(i => i.code === code && (isJob || i.pumpSetId === activePs.id)).length
+      : 0;
     const el = document.getElementById(`badge-count-${code}`);
     if (el) {
-      if (cnt > 0) {
-        el.innerText = `มีในชุดนี้ ${cnt} ใบ`;
-        el.className = "text-[11px] font-semibold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200";
+      if (isJob) {
+        if (cnt > 0) {
+          el.innerText = "มีแล้ว (1 ใบต่อเลขงาน)";
+          el.className = "text-[11px] font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200";
+        } else {
+          el.innerText = "ใบงานระดับงาน (สูงสุด 1 ใบ)";
+          el.className = "text-[11px] font-semibold text-slate-500";
+        }
       } else {
-        el.innerText = "ยังไม่มีในชุด";
-        el.className = "text-[11px] font-semibold text-slate-400";
+        if (cnt > 0) {
+          el.innerText = `มีใน${activePs.label} ${cnt} ใบ`;
+          el.className = "text-[11px] font-semibold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200";
+        } else {
+          el.innerText = `ยังไม่มีใน${activePs.label}`;
+          el.className = "text-[11px] font-semibold text-slate-400";
+        }
       }
     }
   });
@@ -1350,46 +1853,45 @@ function closeAddFormModal() {
 
 
 function addFormToPackage(code, customLabel = "") {
+  const activePs = ensurePumpSetsInitialized();
+  const isJob = isJobLevelCode(code);
+
+  // Enforce max 1 singleton for Job-Level forms (FM-EPS-21, FM-EPS-45)
+  if (isJob) {
+    const existingJob = state.packageInstances.find(i => i.code === code);
+    if (existingJob) {
+      closeAddFormModal();
+      selectPackageInstance(existingJob.id);
+      showToast(`เปิดใบงาน ${FORM_DEFS[code]?.shortTitle || code} ที่มีอยู่แล้ว (จำกัด 1 ใบต่อเลขงาน)`);
+      return;
+    }
+  }
 
   const existing = state.packageInstances.filter(i => i.code === code);
-
   const num = existing.length + 1;
-
   const def = FORM_DEFS[code] || { title: code, shortTitle: code };
-
   const newId = "inst_" + Date.now() + "_" + Math.floor(Math.random() * 1000).toString();
 
-
-
   const custVal = document.getElementById("sr_customer")?.value?.trim() || (state.currentTicket?.Customer || state.currentTicket?.["Organization Name"] || "").trim() || "-";
-
   const plantVal = document.getElementById("sr_plant")?.value?.trim() || (state.currentTicket?.Site || state.currentTicket?.["Address or Site"] || "").trim() || "-";
-
   const contactVal = document.getElementById("sr_contact_person")?.value?.trim() || (state.currentTicket?.ContactPerson || state.currentTicket?.["Site Contact Person"] || "").trim() || "-";
-
   const telVal = document.getElementById("sr_contact_no")?.value?.trim() || (state.currentTicket?.ContactPhone || state.currentTicket?.["Site Contact Phone"] || "").trim() || "-";
 
-
-
-  let initialData = null;
+  let initialData = {};
 
   // Always use current creation date (วันนี้ ณ วันที่จัดทำเอกสาร) for new forms
   const todayIso = new Date().toISOString().split("T")[0];
   const dateVal = todayIso;
   const servDateVal = dateVal;
-  const todayDmy = (typeof formatIsoToDmy === "function" ? formatIsoToDmy(todayIso) : "") || todayIso;
 
   const startVal = document.getElementById("sr_time_start")?.value || "";
-
   const finishVal = document.getElementById("sr_time_finished")?.value || "";
-
-
 
   if (code === "FM-EPS-21") {
     const spVal = state.currentTicket?.sales_person || resolveSalesPersonName(state.currentTicket?.AssignedTo || state.currentTicket?.["Assigned To"] || state.currentTicket?.Sales) || "";
     const sgVal = resolveSalesGroupName(state.currentTicket);
     const reqVal = state.currentTicket?.TicketNo || state.currentTicket?.RequestNo || document.getElementById("sr_request_no")?.value || "";
-    const prodVal = document.getElementById("sr_pump_model")?.value || state.currentTicket?.PumpModel || state.currentTicket?.ProductCode || "";
+    const prodVal = activePs?.pump_model || document.getElementById("sr_pump_model")?.value || state.currentTicket?.PumpModel || state.currentTicket?.ProductCode || "";
     const ioVal = state.currentTicket?.SalesOrders || "";
 
     initialData = {
@@ -1413,88 +1915,63 @@ function addFormToPackage(code, customLabel = "") {
       exp_sales_date: dateVal,
       exp_mgr_date: dateVal
     };
-  } else if (code === "FM-EPS-22") {
-
+  } else if (code === "FM-EPS-23") {
     initialData = {
-
-      cr_date: dateVal,
-
-      date: dateVal,
-
-      cr_serviced_date: servDateVal,
-
+      sr_serviced_date: servDateVal,
       serviced_date: servDateVal,
-
-      cr_time_start: startVal,
-
+      sr_time_start: startVal,
       time_start: startVal,
-
-      cr_time_finished: finishVal,
-
+      sr_time_finished: finishVal,
       time_finished: finishVal,
-
-      pump_brand: num === 1 ? (state.currentTicket?.ProductCode || state.currentTicket?.PumpBrand || "VIKING") : "VIKING",
-
-      pump_model: num === 1 ? (state.currentTicket?.PumpModel || "") : "",
-
-      serial_no: num === 1 ? (state.currentTicket?.SerialNo || "") : ""
-
+      service_subjects: [],
+      problem_ticks: [],
+      prevention_ticks: [],
+      cause: "",
+      repairing: ""
     };
-
+  } else if (code === "FM-EPS-22") {
+    initialData = {
+      cr_date: dateVal,
+      date: dateVal,
+      cr_serviced_date: servDateVal,
+      serviced_date: servDateVal,
+      cr_time_start: startVal,
+      time_start: startVal,
+      cr_time_finished: finishVal,
+      time_finished: finishVal
+    };
+  } else if (code === "FM-EPS-31") {
+    initialData = {
+      insp_sheet_date: typeof formatIsoToDmy === "function" ? formatIsoToDmy(dateVal) : dateVal,
+      insp_incoming_date: dateVal,
+      measuring_with: "Vernier Caliper"
+    };
   } else if (code === "FM-EPS-25") {
-
     initialData = {
-
+      parts: [],
       parts_customer: custVal,
-
       parts_plant: plantVal,
-
       parts_contact_person: contactVal,
-
       parts_contact_no: telVal,
-
       customer: custVal,
-
       plant: plantVal,
-
       contact_person: contactVal,
-
       contact_no: telVal,
-
-      parts_sheet_date: dateVal
-
+      parts_sheet_date: dateVal,
+      parts_incoming_date: dateVal
     };
-
   } else if (code === "PHOTO_REPORT") {
-
     initialData = {
-
       customer: custVal,
-
       plant: plantVal,
-
       job: "",
-
       date: formatIsoToDmy(dateVal),
-
       date_dmy: formatIsoToDmy(dateVal),
-
-      pump_brand: num === 1 ? (state.currentTicket?.ProductCode || state.currentTicket?.PumpBrand || "") : "",
-
-      model: num === 1 ? (state.currentTicket?.PumpModel || "") : "",
-
-      serial_no: num === 1 ? (state.currentTicket?.SerialNo || "") : "",
-
       reported_by: "",
-
       recommended: "",
-
-      photos: (state.activePhotoReportPhotos && state.activePhotoReportPhotos.length > 0)
-        ? JSON.parse(JSON.stringify(state.activePhotoReportPhotos))
-        : []
-
+      cover_id: activePs.id,
+      photos: []
     };
-
   } else if (code === "FM-EPS-45") {
     initialData = {
       sat_customer: custVal,
@@ -1508,86 +1985,57 @@ function addFormToPackage(code, customLabel = "") {
     };
   }
 
-
-
-  const defaultLabel = (code === "PHOTO_REPORT")
-
-    ? (num > 1 ? `ปั๊มตัวที่ ${num}` : (existing.length > 0 ? `ปั๊มตัวที่ ${num}` : "ปั๊มตัวที่ 1"))
-
-    : (num > 1 ? `ชุดที่ ${num}` : "");
-
-
+  const defaultLabel = isJob ? "" : activePs.label;
 
   const newInst = {
-
     id: newId,
-
     code: code,
-
     title: def.title,
-
     num: num,
-
+    pumpSetId: isJob ? null : activePs.id,
     customLabel: customLabel || defaultLabel,
-
     data: initialData
-
   };
 
-
+  // Pre-fill all Pump/Motor/Gear data automatically from the active Pump Set!
+  if (!isJob) {
+    applyPumpProfileToInstanceData(newInst, activePs);
+  }
 
   state.packageInstances.push(newInst);
-
   closeAddFormModal();
-
   selectPackageInstance(newId);
   syncDraftAfterFormChange();
 
-  showToast(`เพิ่มใบงาน ${def.shortTitle} ${newInst.customLabel ? '(' + newInst.customLabel + ')' : '#' + num} เรียบร้อยแล้ว`);
-
+  const whereText = isJob ? "" : ` ในชุด ${activePs.label}`;
+  showToast(`เพิ่มใบงาน ${def.shortTitle}${whereText} เรียบร้อยแล้ว`);
 }
 
-
-
 function removeFormFromPackage(instId) {
-
   const inst = state.packageInstances.find(i => i.id === instId);
-
   const def = FORM_DEFS[inst?.code] || { shortTitle: inst?.code || "ใบงาน" };
-
   const label = inst?.customLabel || (inst?.num > 1 ? `#${inst.num}` : def.shortTitle);
 
-
-
   if (!confirm(`ต้องการลบใบงาน "${def.shortTitle} ${label}" ออกจากรายงานนี้ใช่หรือไม่?`)) return;
-
-
 
   state.packageInstances = state.packageInstances.filter(i => i.id !== instId);
 
   if (state.activeInstanceId === instId) {
-
-    state.activeInstanceId = state.packageInstances.length > 0 ? state.packageInstances[0].id : null;
-
+    const activePsId = state.activePumpSetId;
+    const sameSetNext = state.packageInstances.find(i => !isJobLevelCode(i.code) && i.pumpSetId === activePsId);
+    state.activeInstanceId = sameSetNext ? sameSetNext.id : null;
   }
 
   renderPackageTabs();
 
   if (state.activeInstanceId) {
-
     selectPackageInstance(state.activeInstanceId);
-
   } else {
-
     applyPackageViewMode();
-
   }
 
-  // Immediately persist updated package state to localStorage and server
   syncDraftAfterFormChange();
-
   showToast("ลบใบงานออกจากชุดรายงานแล้ว");
-
 }
 
 function clearAllFormsInPackage() {
@@ -1598,6 +2046,9 @@ function clearAllFormsInPackage() {
 
   state.packageInstances = [];
   state.activeInstanceId = null;
+  state.pumpSets = [createDefaultPumpSet(1)];
+  state.activePumpSetId = state.pumpSets[0].id;
+  state.activePhotoReportPhotos = [];
 
   const ticketNo = document.getElementById("sr_request_no")?.value.trim() 
     || document.getElementById("heroRequestInput")?.value.trim()
@@ -1635,6 +2086,8 @@ function syncDraftAfterFormChange() {
       const cleanData = stripDraftBloat(rawData);
       cleanData.form_instances = JSON.parse(JSON.stringify(state.packageInstances));
       cleanData.active_instance_id = state.activeInstanceId;
+      cleanData.pump_sets = JSON.parse(JSON.stringify(state.pumpSets || []));
+      cleanData.active_pump_set_id = state.activePumpSetId;
       localStorage.setItem(`siamraj_draft_${ticketNo}`, JSON.stringify(cleanData));
       localStorage.setItem(`siamraj_draft_time_${ticketNo}`, new Date().toISOString());
       fetch("/api/reports/save-draft", {
@@ -1668,13 +2121,14 @@ function selectPackageInstance(instId) {
   const inst = state.packageInstances.find(i => i.id === instId);
 
   if (!inst) {
-
     state.activeInstanceId = null;
-
     applyPackageViewMode();
-
     return;
+  }
 
+  // Keep active Pump Set synced with selected pump-level form
+  if (!isJobLevelCode(inst.code) && inst.pumpSetId) {
+    state.activePumpSetId = inst.pumpSetId;
   }
 
 
@@ -1837,63 +2291,38 @@ function applyPackageViewMode() {
 
 
 
-  if (!state.packageInstances || state.packageInstances.length === 0) {
-
-    ALL_PANEL_IDS.forEach(pid => {
-
-      const p = document.getElementById(pid);
-
-      if (p) {
-
-        p.classList.add("hidden");
-
-        p.style.display = "none";
-
-      }
-
-    });
-
-    const sigPanel = document.getElementById("panel-signatures");
-
-    if (sigPanel) {
-
-      sigPanel.classList.add("hidden");
-
-      sigPanel.style.display = "none";
-
-    }
-
-    if (indicatorEl) indicatorEl.classList.add("hidden");
-
-    if (noFormEl) noFormEl.classList.remove("hidden");
-
-    initIcons();
-
-    return;
-
-  }
-
-
-
-  if (noFormEl) noFormEl.classList.add("hidden");
-
-  if (indicatorEl) indicatorEl.classList.remove("hidden");
-
-
-
   const activeInst = state.packageInstances.find(i => i.id === state.activeInstanceId);
 
   if (!activeInst) {
-
-    if (state.packageInstances.length > 0) {
-
-      selectPackageInstance(state.packageInstances[0].id);
-
+    ALL_PANEL_IDS.forEach(pid => {
+      const p = document.getElementById(pid);
+      if (p) {
+        p.classList.add("hidden");
+        p.style.display = "none";
+      }
+    });
+    const sigPanel = document.getElementById("panel-signatures");
+    if (sigPanel) {
+      sigPanel.classList.add("hidden");
+      sigPanel.style.display = "none";
     }
-
+    if (indicatorEl) indicatorEl.classList.add("hidden");
+    if (noFormEl) {
+      noFormEl.classList.remove("hidden");
+      const activePs = ensurePumpSetsInitialized();
+      const h3 = noFormEl.querySelector("h3");
+      if (h3) {
+        h3.innerText = state.packageInstances.length === 0
+          ? "ยังไม่มีใบงานในรายงานนี้"
+          : `ยังไม่มีใบงานในชุด ${activePs.label}`;
+      }
+    }
+    initIcons();
     return;
-
   }
+
+  if (noFormEl) noFormEl.classList.add("hidden");
+  if (indicatorEl) indicatorEl.classList.remove("hidden");
 
 
 
@@ -2652,6 +3081,9 @@ function saveCurrentActiveInstanceData(skipAutoSchedule = false) {
 
   }
 
+
+  // Sync edited equipment fields back to the active Pump Set & its sibling forms
+  syncEquipmentFromFormToPumpSet(activeInst);
 
   // Debounced auto-sync to localStorage so UI clicks and tab switches remain instant (0ms)
   if (!skipAutoSchedule) {
@@ -3636,7 +4068,10 @@ function loadInstanceDataIntoDom(inst) {
 
     const titleDisp = document.getElementById("currentCoverTitleDisplay");
 
-    const labelText = inst.customLabel || (inst.num > 1 ? `ปั๊มตัวที่ ${inst.num}` : "ปั๊มตัวที่ 1");
+    const ps = state.pumpSets.find(p => p.id === inst.pumpSetId);
+    const labelText = ps
+      ? (ps.pump_model ? `${ps.label} (${ps.pump_model})` : ps.label)
+      : (inst.customLabel || (inst.num > 1 ? `ปั๊มตัวที่ ${inst.num}` : "ปั๊มตัวที่ 1"));
 
     if (titleDisp) titleDisp.innerText = labelText;
 
@@ -3646,10 +4081,10 @@ function loadInstanceDataIntoDom(inst) {
 
 
 
-    // Load photos for this specific instance
-    if (d.photos && d.photos.length > 0) {
+    // Strictly isolate photos per Pump Set (never leak previous pump's photos)
+    if (Array.isArray(d.photos)) {
       state.activePhotoReportPhotos = JSON.parse(JSON.stringify(d.photos));
-    } else if (!state.activePhotoReportPhotos || state.activePhotoReportPhotos.length === 0) {
+    } else {
       state.activePhotoReportPhotos = [];
     }
 
@@ -5466,9 +5901,13 @@ async function selectTicket(ticketNo) {
 
 
 
-    // Reset package instances when switching tickets so no previous ticket forms persist
+    // Reset package instances & Pump Sets when switching tickets so no previous ticket forms persist
     state.packageInstances = [];
     state.activeInstanceId = null;
+    state.pumpSets = [createDefaultPumpSet(1)];
+    state.activePumpSetId = state.pumpSets[0].id;
+    state.activePhotoReportPhotos = [];
+    state.photos = [];
     clearTechSignature();
     clearCustSignature();
 
@@ -5690,6 +6129,16 @@ function applyDraftData(d) {
     });
 
     state.packageInstances = d.form_instances;
+
+    // Restore saved Pump Sets (or auto-migrate legacy drafts cleanly into Pump Set 1)
+    if (Array.isArray(d.pump_sets) && d.pump_sets.length > 0) {
+      state.pumpSets = JSON.parse(JSON.stringify(d.pump_sets));
+      state.activePumpSetId = d.active_pump_set_id || state.pumpSets[0].id;
+    } else {
+      state.pumpSets = [];
+      state.activePumpSetId = null;
+    }
+    ensurePumpSetsInitialized(d);
 
     // Restore active instance: prefer previously active form if saved, or first form
     let targetInst = null;
@@ -6367,6 +6816,22 @@ async function handlePhotoUpload(files) {
     state.activePhotoReportPhotos = [];
   }
 
+  const activePsForUpload = getActivePumpSet();
+  const targetCoverId = activePsForUpload ? activePsForUpload.id : "pump_1";
+
+  // Ensure a PHOTO_REPORT instance exists for THIS active Pump Set BEFORE pushing photos
+  let activePhotoInst = state.packageInstances.find(i => i.id === state.activeInstanceId && i.code === "PHOTO_REPORT");
+  if (!activePhotoInst) {
+    activePhotoInst = state.packageInstances.find(i => i.code === "PHOTO_REPORT" && i.pumpSetId === targetCoverId);
+  }
+  if (!activePhotoInst) {
+    addFormToPackage("PHOTO_REPORT");
+    activePhotoInst = state.packageInstances.find(i => i.code === "PHOTO_REPORT" && i.pumpSetId === targetCoverId);
+  }
+  if (activePhotoInst && state.activeInstanceId !== activePhotoInst.id) {
+    selectPackageInstance(activePhotoInst.id);
+  }
+
   for (let file of files) {
     let fileToUpload = file;
     try {
@@ -6392,6 +6857,7 @@ async function handlePhotoUpload(files) {
 
     const formData = new FormData();
     formData.append("ticket_no", ticketNo);
+    formData.append("cover_id", targetCoverId);
     formData.append("category", category);
     formData.append("caption", caption);
     formData.append("file", fileToUpload);
@@ -6404,6 +6870,7 @@ async function handlePhotoUpload(files) {
       if (res.ok) {
         const data = await res.json();
         if (data.photo) {
+          data.photo.cover_id = data.photo.cover_id || targetCoverId;
           if (!data.photo.base64 && dataUrlBackup) {
             data.photo.data_url = dataUrlBackup;
             data.photo.base64 = dataUrlBackup;
@@ -6416,6 +6883,7 @@ async function handlePhotoUpload(files) {
         const objectUrl = URL.createObjectURL(fileToUpload);
         state.activePhotoReportPhotos.push({
           id: "local_" + Date.now() + "_" + Math.random().toString(36).substr(2, 5),
+          cover_id: targetCoverId,
           filename: file.name || "photo.jpg",
           category: category,
           caption: caption,
@@ -6430,6 +6898,7 @@ async function handlePhotoUpload(files) {
       const objectUrl = URL.createObjectURL(fileToUpload);
       state.activePhotoReportPhotos.push({
         id: "local_" + Date.now() + "_" + Math.random().toString(36).substr(2, 5),
+        cover_id: targetCoverId,
         filename: file.name || "photo.jpg",
         category: category,
         caption: caption,
@@ -6440,95 +6909,60 @@ async function handlePhotoUpload(files) {
     }
   }
 
-  // Ensure a PHOTO_REPORT instance exists in state.packageInstances
-  let photoInst = state.packageInstances.find(i => i.code === "PHOTO_REPORT");
-  if (!photoInst) {
-    addFormToPackage("PHOTO_REPORT");
-    photoInst = state.packageInstances.find(i => i.code === "PHOTO_REPORT");
+  // Sync strictly into ONLY the target Pump Set's PHOTO_REPORT instance (isolated per Pump Set)
+  if (activePhotoInst) {
+    if (!activePhotoInst.data) activePhotoInst.data = {};
+    activePhotoInst.data.cover_id = targetCoverId;
+    activePhotoInst.data.photos = JSON.parse(JSON.stringify(state.activePhotoReportPhotos));
   }
 
-  // Sync into ALL PHOTO_REPORT instances in state.packageInstances
-  state.packageInstances.forEach(inst => {
-    if (inst.code === "PHOTO_REPORT") {
-      if (!inst.data) inst.data = {};
-      inst.data.photos = JSON.parse(JSON.stringify(state.activePhotoReportPhotos));
-    }
-  });
-
   renderPhotoGallery();
-  showToast("อัปโหลดรูปภาพเข้าใบงานนี้เรียบร้อยแล้ว");
+  if (typeof scheduleAutoSaveDraft === "function") scheduleAutoSaveDraft();
+  showToast(`อัปโหลดรูปภาพเข้าชุด ${activePsForUpload?.label || "ปั๊มตัวที่ 1"} เรียบร้อยแล้ว`);
 }
 
-
-
 async function loadTicketPhotos(ticketNo) {
-
   if (!ticketNo) return;
-
   try {
-
     const res = await fetch(`/api/photos/${ticketNo}`);
-
     let serverPhotos = [];
-
     if (res.ok) {
-
       serverPhotos = await res.json();
-
     }
+    state.photos = Array.isArray(serverPhotos) ? serverPhotos : [];
 
-
-
-    // If active instance is PHOTO_REPORT and has no photos yet, assign server photos to it
-
-    const activeInst = state.packageInstances.find(i => i.id === state.activeInstanceId);
-
-    if (activeInst && activeInst.code === "PHOTO_REPORT") {
-
-      if (!activeInst.data) activeInst.data = {};
-
-      if ((!activeInst.data.photos || activeInst.data.photos.length === 0) && serverPhotos.length > 0) {
-        activeInst.data.photos = serverPhotos;
-      } else if (activeInst.data.photos && serverPhotos.length > 0) {
-        activeInst.data.photos.forEach((lp, idx) => {
-          const sp = serverPhotos.find(s => s.id === lp.id || s.filename === lp.filename) || serverPhotos[idx];
+    // Reconcile server photos per PHOTO_REPORT instance strictly by its Pump Set (cover_id)
+    state.packageInstances.forEach(inst => {
+      if (inst.code !== "PHOTO_REPORT") return;
+      if (!inst.data) inst.data = {};
+      const psId = getPhotoSetKey(inst);
+      const matched = filterPhotosForPumpSet(state.photos, psId);
+      if ((!inst.data.photos || inst.data.photos.length === 0) && matched.length > 0) {
+        inst.data.photos = JSON.parse(JSON.stringify(matched));
+      } else if (inst.data.photos && matched.length > 0) {
+        inst.data.photos.forEach(lp => {
+          const sp = matched.find(s => s.id === lp.id || s.filename === lp.filename);
           if (sp) {
             if (!lp.url && sp.url) lp.url = sp.url;
+            if (!lp.cover_id) lp.cover_id = sp.cover_id || psId;
             delete lp.base64;
             delete lp.data_url;
           }
         });
       }
-      state.activePhotoReportPhotos = activeInst.data.photos || [];
+    });
 
-    } else {
-
-      // Find first PHOTO_REPORT instance
-
-      const photoInst = state.packageInstances.find(i => i.code === "PHOTO_REPORT");
-
-      if (photoInst) {
-
-        if (!photoInst.data) photoInst.data = {};
-
-        if ((!photoInst.data.photos || photoInst.data.photos.length === 0) && serverPhotos.length > 0) {
-
-          photoInst.data.photos = serverPhotos;
-
-        }
-
-      }
-
+    const activeInst = state.packageInstances.find(i => i.id === state.activeInstanceId);
+    if (activeInst && activeInst.code === "PHOTO_REPORT") {
+      state.activePhotoReportPhotos = Array.isArray(activeInst.data?.photos)
+        ? JSON.parse(JSON.stringify(activeInst.data.photos))
+        : [];
     }
 
     renderPhotoGallery();
-
   } catch (e) {
-
     console.error(e);
-
   }
-
 }
 
 
@@ -7976,16 +8410,13 @@ function toggleBomDiagramModal() {
 
 function collectReportData(skipAutoSchedule = true) {
   normalizeAllLeadingDecimalInputs();
-  // Guarantee PHOTO_REPORT instances always carry active photos
-  if (Array.isArray(state.packageInstances) && state.activePhotoReportPhotos && state.activePhotoReportPhotos.length > 0) {
-    state.packageInstances.forEach(inst => {
-      if (inst.code === "PHOTO_REPORT") {
-        if (!inst.data) inst.data = {};
-        if (!inst.data.photos || inst.data.photos.length === 0) {
-          inst.data.photos = JSON.parse(JSON.stringify(state.activePhotoReportPhotos));
-        }
-      }
-    });
+  // Sync active photos strictly to the currently active PHOTO_REPORT instance only (never cross-pollute Pump Sets)
+  if (Array.isArray(state.packageInstances)) {
+    const activeInst = state.packageInstances.find(i => i.id === state.activeInstanceId);
+    if (activeInst && activeInst.code === "PHOTO_REPORT") {
+      if (!activeInst.data) activeInst.data = {};
+      activeInst.data.photos = JSON.parse(JSON.stringify(state.activePhotoReportPhotos || []));
+    }
   }
 
 
@@ -8517,6 +8948,10 @@ function collectReportData(skipAutoSchedule = true) {
     show_prices: document.getElementById("toggleShowPrices")?.checked || false,
 
     photos: (state.activePhotoReportPhotos && state.activePhotoReportPhotos.length > 0) ? state.activePhotoReportPhotos : (state.photos || []),
+
+    pump_sets: state.pumpSets || [],
+
+    active_pump_set_id: state.activePumpSetId || null,
 
     form_instances: state.packageInstances,
 

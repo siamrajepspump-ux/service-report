@@ -423,12 +423,10 @@ class IsoPdfEngine:
         else:
             self._insert_text(page, 52, rec_ys[0], "-", size=9.5)
 
-        # 9. Signatures & Serviced Time (updated Rev.06: Row 1 y=756.2..770.8, Row 2 y=770.8..784.4)
-        tech_sig = data.get("sign_tech") or data.get("signature_tech") or data.get("sig_technician")
-        if tech_sig:
-            self._insert_signature(page, (110, 757, 198, 770), tech_sig)
-        else:
-            self._insert_centered_text(page, 154.3, 766.5, data.get("serviced_by", ""), size=10.5, bold=True)
+        # 9. Signatures & Serviced Time (updated Rev.06: Technician prints Name only, Customer keeps signature pad)
+        tech_name_22 = str(data.get("serviced_by") or data.get("tech_name") or data.get("techSignerName") or "").strip()
+        if tech_name_22 in ["-", "nan", "none", "None"]: tech_name_22 = ""
+        self._insert_centered_text(page, 154.3, 766.5, tech_name_22 or "-", size=10.5, bold=True)
 
         self._insert_centered_text(page, 154.3, 780.5, self._format_date_dmy(data.get("serviced_date", data.get("date", "-"))), size=10.0, bold=True)
 
@@ -630,14 +628,10 @@ class IsoPdfEngine:
                 self._insert_dash(page, t_x, t_y)
                 self._insert_text(page, txt_x, txt_y, "-", size=8.5, max_w=max_w)
 
-        # Signatures & Timing Table (Rev.05: y=780.6 | 795.3 | 809.9)
+        # Signatures & Timing Table (Rev.05: Technician prints Name only, Customer keeps signature pad)
         tech_name_val = str(data.get("serviced_by") or data.get("tech_name") or data.get("techSignerName") or "").strip()
         if tech_name_val in ["-", "nan", "none", "None"]: tech_name_val = ""
-
-        tech_sig = data.get("sign_tech") or data.get("signature_tech") or data.get("sig_technician")
-        if tech_sig:
-            self._insert_signature(page, (90, 781, 222, 794.5), tech_sig)
-        elif tech_name_val:
+        if tech_name_val:
             self._insert_centered_text(page, 155.8, 791.5, tech_name_val, size=10.5, bold=True)
         else:
             self._insert_centered_text(page, 155.8, 791.5, "-", size=9.5)
@@ -982,17 +976,11 @@ class IsoPdfEngine:
         if req_fi:
             self._insert_centered_text(page, 416.0, 697.0, req_fi, size=10.5, bold=True)
 
-        # 5. Signatures & Names (Rev.10 exact dot centers, lifted cleanly above dots)
-        sig_in = data.get("sign_tech_incoming") or data.get("sign_tech")
-        if sig_in:
-            self._insert_signature(page, (145, 706, 202, 726), sig_in)
-        elif in_tech:
+        # 5. Names & Dates (Rev.10: Technician prints Name only)
+        if in_tech:
             self._insert_centered_text(page, 173.2, 724.0, in_tech, size=10.0, bold=True)
 
-        sig_fi = data.get("sign_tech_final")
-        if sig_fi:
-            self._insert_signature(page, (400, 706, 478, 726), sig_fi)
-        elif fi_tech:
+        if fi_tech:
             self._insert_centered_text(page, 439.1, 724.0, fi_tech, size=10.0, bold=True)
 
         if data.get("sign_approve_incoming"):
@@ -1816,12 +1804,9 @@ class IsoPdfEngine:
         else:
             self._insert_text(page, 154.0, 534.5, "-", size=9)
 
-        # 7. Signatures (Rev.08: Line 1 at y=654.68, date at y=679.5; Manager at y=703.43, date at y=723.8)
-        tech_sig = data.get("sign_tech") or data.get("signature_tech") or data.get("sig_technician") or data.get("signature_engineer")
+        # 7. Names & Dates (Rev.08: Technician prints Name only)
         tech_name = str(data.get("exp_tech_name") or data.get("technician_name") or data.get("tech_name") or data.get("serviced_by") or "").strip()
-        if tech_sig:
-            self._insert_signature(page, (52, 622, 147, 653), tech_sig)
-        elif tech_name and tech_name != "-":
+        if tech_name and tech_name != "-":
             self._insert_centered_text(page, 99.73, 652.0, tech_name, size=11.0, bold=True)
         else:
             self._insert_centered_text(page, 99.73, 652.0, "-", size=9.5)

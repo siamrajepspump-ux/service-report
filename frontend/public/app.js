@@ -322,19 +322,52 @@ const ACTIVE_TECHNICIANS = [
 let globalTechList = [...ACTIVE_TECHNICIANS];
 
 const TECH_FIELD_CONFIG = [
+  // Technician fields: keep ALL staff available as requested
   { id: "techSignerName", placeholder: "➕ เพิ่มชื่อช่างผู้บริการ (เลือกได้หลายคน)...", isMaster: true },
   { id: "exp_tech_name", placeholder: "➕ เพิ่มช่างบริการ (เลือกได้หลายคน)..." },
-  { id: "exp_sr_tech_name", placeholder: "➕ เพิ่มช่างอาวุโส / วิศวกร..." },
   { id: "insp_tech_incoming", placeholder: "➕ เพิ่มช่างตรวจรับเข้า..." },
   { id: "insp_tech_final", placeholder: "➕ เพิ่มช่างตรวจส่งมอบ..." },
-  { id: "insp_approve_incoming", placeholder: "➕ เลือกผู้อนุมัติรับเข้า (ไพศาล / สนั่น)...", isApprover: true },
-  { id: "insp_approve_final", placeholder: "➕ เลือกผู้อนุมัติส่งมอบ (ไพศาล / สนั่น)...", isApprover: true },
   { id: "parts_incoming_tech", placeholder: "➕ เลือกช่างตรวจรับเข้า..." },
   { id: "parts_final_tech", placeholder: "➕ เลือกช่างตรวจส่งมอบ..." },
-  { id: "parts_incoming_approve", placeholder: "➕ เลือกผู้อนุมัติ (ไพศาล / สนั่น)...", isApprover: true },
-  { id: "parts_final_approve", placeholder: "➕ เลือกผู้อนุมัติ (ไพศาล / สนั่น)...", isApprover: true },
   { id: "parts_receiver_name", placeholder: "➕ เพิ่มผู้รับงาน / ช่าง..." },
-  { id: "photo_reported_by", placeholder: "➕ เพิ่มวิศวกร/ช่างผู้จัดทำ..." }
+  { id: "photo_reported_by", placeholder: "➕ เพิ่มวิศวกร/ช่างผู้จัดทำ..." },
+  // Position-specific fields: show ONLY personnel matching that exact role
+  {
+    id: "exp_sr_tech_name",
+    placeholder: "➕ เลือก Senior Technician / Engineer...",
+    allowedRoles: ["Senior Technician", "Engineer", "Planner"],
+    singleSelect: true
+  },
+  {
+    id: "exp_mgr_name",
+    placeholder: "➕ เลือก ผช. / ผจก. แผนกบริการ...",
+    allowedRoles: ["Assist. Manager", "Manager"],
+    singleSelect: true
+  },
+  {
+    id: "insp_approve_incoming",
+    placeholder: "➕ เลือกผู้อนุมัติรับเข้า (Service Engineer / Senior Tech)...",
+    allowedRoles: ["Assist. Manager", "Manager", "Engineer", "Senior Technician"],
+    isApprover: true
+  },
+  {
+    id: "insp_approve_final",
+    placeholder: "➕ เลือกผู้อนุมัติส่งมอบ (Service Engineer / Senior Tech)...",
+    allowedRoles: ["Assist. Manager", "Manager", "Engineer", "Senior Technician"],
+    isApprover: true
+  },
+  {
+    id: "parts_incoming_approve",
+    placeholder: "➕ เลือกผู้อนุมัติ (Service Engineer / Senior Tech)...",
+    allowedRoles: ["Assist. Manager", "Manager", "Engineer", "Senior Technician"],
+    isApprover: true
+  },
+  {
+    id: "parts_final_approve",
+    placeholder: "➕ เลือกผู้อนุมัติ (Service Engineer / Senior Tech)...",
+    allowedRoles: ["Assist. Manager", "Manager", "Engineer", "Senior Technician"],
+    isApprover: true
+  }
 ];
 
 const SALES_PERSON_MAP = {
@@ -433,10 +466,30 @@ function refreshTechDropdownOptions() {
     sel.appendChild(optDefault);
 
     const isApprover = !!cfg.isApprover;
+    const allowedRoles = Array.isArray(cfg.allowedRoles) ? cfg.allowedRoles : null;
+
+    // Filter staff strictly by role for position-specific dropdowns; keep full list for Technician fields
+    const matchesAllowedRole = (posStr) => {
+      if (!allowedRoles) return true;
+      const pLower = String(posStr || "").trim().toLowerCase();
+      return allowedRoles.some(r => {
+        const rLower = r.toLowerCase();
+        if (rLower === "senior technician") return pLower.includes("senior");
+        if (rLower === "technician") return pLower.includes("technician") && !pLower.includes("senior");
+        if (rLower === "engineer") return pLower.includes("engineer");
+        if (rLower === "planner") return pLower.includes("planner");
+        if (rLower === "assist. manager" || rLower === "manager") return pLower.includes("manager");
+        return pLower === rLower;
+      });
+    };
+
     const groups = isApprover ? {
-      "ผู้อนุมัติตามตำแหน่ง (Engineer & Management)": [],
-      "Senior Technician": [],
-      "Technician": []
+      "ผู้อนุมัติ (Management / Service Engineer)": [],
+      "Senior Technician": []
+    } : allowedRoles ? {
+      "ผู้จัดการ / ผช. ผจก. (Management)": [],
+      "Service Engineer / Planner": [],
+      "Senior Technician": []
     } : {
       "Senior Technician": [],
       "Technician": [],
@@ -446,21 +499,28 @@ function refreshTechDropdownOptions() {
     globalTechList.forEach(t => {
       const item = typeof t === "string" ? { name: cleanToFirstName(t), position: "" } : t;
       const pos = item.position || "";
+      if (!matchesAllowedRole(pos)) return;
+
       if (pos.includes("Senior")) {
         groups["Senior Technician"]?.push(item);
       } else if (pos.includes("Technician")) {
         groups["Technician"]?.push(item);
+      } else if (isApprover) {
+        groups["ผู้อนุมัติ (Management / Service Engineer)"]?.push(item);
+      } else if (allowedRoles) {
+        if (pos.toLowerCase().includes("manager")) {
+          groups["ผู้จัดการ / ผช. ผจก. (Management)"]?.push(item);
+        } else {
+          groups["Service Engineer / Planner"]?.push(item);
+        }
       } else {
-        const targetGroup = isApprover
-          ? groups["ผู้อนุมัติตามตำแหน่ง (Engineer & Management)"]
-          : groups["Engineer / Management"];
-        targetGroup?.push(item);
+        groups["Engineer / Management"]?.push(item);
       }
     });
 
-    if (isApprover && groups["ผู้อนุมัติตามตำแหน่ง (Engineer & Management)"]) {
+    if (isApprover && groups["ผู้อนุมัติ (Management / Service Engineer)"]) {
       // Prioritize ไพศาล (Assist. Manager) and สนั่น (Engineer) at the very top
-      groups["ผู้อนุมัติตามตำแหน่ง (Engineer & Management)"].sort((a, b) => {
+      groups["ผู้อนุมัติ (Management / Service Engineer)"].sort((a, b) => {
         const prio = { "ไพศาล": 1, "สนั่น": 2, "รณพร": 3 };
         return (prio[a.name] || 99) - (prio[b.name] || 99);
       });
@@ -510,11 +570,11 @@ function addTechNameToField(inputId, nameToAdd) {
   if (!input) return;
 
   const cfg = TECH_FIELD_CONFIG.find(c => c.id === inputId);
-  const isApprover = cfg && cfg.isApprover;
+  const isSingleSelect = cfg && (cfg.isApprover || cfg.singleSelect);
 
   let currentNames = parseTechNames(input.value);
-  if (isApprover) {
-    // Single-select for approver: selecting a name sets that approver
+  if (isSingleSelect) {
+    // Single-select for role-specific approver / manager / senior tech fields
     currentNames = [nameToAdd];
   } else {
     if (!currentNames.includes(nameToAdd)) {
@@ -694,7 +754,8 @@ document.addEventListener("DOMContentLoaded", () => {
     else document.getElementById("exp_sr_tech_name").value = "รณพร";
   }
   if (document.getElementById("exp_mgr_name") && !document.getElementById("exp_mgr_name").value) {
-    document.getElementById("exp_mgr_name").value = "ไพศาล";
+    if (typeof syncTechField === "function") syncTechField("exp_mgr_name", "ไพศาล");
+    else document.getElementById("exp_mgr_name").value = "ไพศาล";
   }
   if (document.getElementById("exp_cost_labor")) document.getElementById("exp_cost_labor").checked = true;
   if (document.getElementById("exp_amt_labor") && (!document.getElementById("exp_amt_labor").value || document.getElementById("exp_amt_labor").value === "-")) {
@@ -2702,15 +2763,16 @@ function loadInstanceDataIntoDom(inst) {
     if (typeof syncTechField === "function") {
       syncTechField("exp_tech_name", expT);
       syncTechField("exp_sr_tech_name", expSrTech);
+      syncTechField("exp_mgr_name", expMgr);
     } else {
       if (document.getElementById("exp_tech_name")) document.getElementById("exp_tech_name").value = expT;
       if (document.getElementById("exp_sr_tech_name")) document.getElementById("exp_sr_tech_name").value = expSrTech;
+      if (document.getElementById("exp_mgr_name")) document.getElementById("exp_mgr_name").value = expMgr;
     }
     if (document.getElementById("exp_tech_date")) document.getElementById("exp_tech_date").value = (d.exp_tech_date && d.exp_tech_date !== "-") ? d.exp_tech_date : defaultDate;
     if (document.getElementById("exp_sr_tech_date")) document.getElementById("exp_sr_tech_date").value = (d.exp_sr_tech_date && d.exp_sr_tech_date !== "-") ? d.exp_sr_tech_date : defaultDate;
     if (document.getElementById("exp_sales_name")) document.getElementById("exp_sales_name").value = expSales;
     if (document.getElementById("exp_sales_date")) document.getElementById("exp_sales_date").value = (d.exp_sales_date && d.exp_sales_date !== "-") ? d.exp_sales_date : defaultDate;
-    if (document.getElementById("exp_mgr_name")) document.getElementById("exp_mgr_name").value = expMgr;
     if (document.getElementById("exp_mgr_date")) document.getElementById("exp_mgr_date").value = (d.exp_mgr_date && d.exp_mgr_date !== "-") ? d.exp_mgr_date : defaultDate;
   } else 
 
@@ -5065,7 +5127,8 @@ async function selectTicket(ticketNo) {
     if (document.getElementById("exp_mgr_name")) {
       const curMgr = document.getElementById("exp_mgr_name").value.trim();
       if (!curMgr || curMgr === "-") {
-        document.getElementById("exp_mgr_name").value = "ไพศาล";
+        if (typeof syncTechField === "function") syncTechField("exp_mgr_name", "ไพศาล");
+        else document.getElementById("exp_mgr_name").value = "ไพศาล";
       }
     }
     ["exp_date", "exp_tech_date", "exp_sr_tech_date", "exp_sales_date", "exp_mgr_date", "sat_eval_date"].forEach(dId => {
@@ -5267,7 +5330,8 @@ async function selectTicket(ticketNo) {
     // Maintain Service Expense defaults
     if (typeof syncTechField === "function") syncTechField("exp_sr_tech_name", "รณพร");
     else if (document.getElementById("exp_sr_tech_name")) document.getElementById("exp_sr_tech_name").value = "รณพร";
-    if (document.getElementById("exp_mgr_name")) document.getElementById("exp_mgr_name").value = "ไพศาล";
+    if (typeof syncTechField === "function") syncTechField("exp_mgr_name", "ไพศาล");
+    else if (document.getElementById("exp_mgr_name")) document.getElementById("exp_mgr_name").value = "ไพศาล";
 
 
 
@@ -5796,18 +5860,12 @@ function applyDraftData(d) {
   if (d.time_finished) document.getElementById("sr_time_finished").value = d.time_finished;
   if (d.customer_sign_date) document.getElementById("cust_sign_date").value = d.customer_sign_date;
 
-  // Restore Digital Signatures
-  const loadedTechSign = d.sign_tech || d.signature_tech || d.sig_technician || "";
-  const loadedTechPoints = d.sign_tech_points || null;
+  // Restore Customer Digital Signature only (Technician uses name only, no signature pad)
+  state.savedTechSign = "";
+  state.savedTechPoints = null;
   const loadedCustSign = d.sign_customer || d.signature_customer || d.sig_customer || "";
   const loadedCustPoints = d.sign_customer_points || null;
 
-  if (loadedTechSign || loadedTechPoints) {
-    state.savedTechSign = loadedTechSign;
-    state.savedTechPoints = loadedTechPoints;
-    setTimeout(() => restoreSignatureToPad("tech"), 100);
-    setTimeout(() => restoreSignatureToPad("tech"), 350);
-  }
   if (loadedCustSign || loadedCustPoints) {
     state.savedCustSign = loadedCustSign;
     state.savedCustPoints = loadedCustPoints;
@@ -8117,22 +8175,11 @@ function collectReportData(skipAutoSchedule = true) {
 
 
 
-  // Signatures
-  let techSignB64 = "";
+  // Signatures (Customer only — Technician uses name only, no signature pad)
+  const techSignB64 = "";
+  const techPoints = null;
   let custSignB64 = "";
-  let techPoints = state.savedTechPoints || null;
   let custPoints = state.savedCustPoints || null;
-
-  if (state.techPad && !state.techPad.isEmpty()) {
-    try {
-      techSignB64 = state.techPad.toDataURL();
-      techPoints = state.techPad.toData();
-      state.savedTechSign = techSignB64;
-      state.savedTechPoints = techPoints;
-    } catch (_) {}
-  } else if (state.savedTechSign) {
-    techSignB64 = state.savedTechSign;
-  }
 
   if (state.custPad && !state.custPad.isEmpty()) {
     try {

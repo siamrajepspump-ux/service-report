@@ -1049,7 +1049,7 @@ function toggleSection(secId) {
 const FORM_DEFS = {
   "FM-EPS-21": {
     code: "FM-EPS-21",
-    title: "ใบสรุปค่าใช้จ่ายงานบริการ (Service Expense)",
+    title: "Service Expense",
     shortTitle: "Service Expense",
     badgeBg: "bg-amber-600",
     icon: "receipt",
@@ -1060,7 +1060,7 @@ const FORM_DEFS = {
 
     code: "FM-EPS-23",
 
-    title: "รายงานการบริการ (Service Report)",
+    title: "Service Report",
 
     shortTitle: "Service Report",
 
@@ -1076,7 +1076,7 @@ const FORM_DEFS = {
 
     code: "FM-EPS-22",
 
-    title: "รายงานการตรวจสภาพเครื่องจักร (Check Report)",
+    title: "Check Report",
 
     shortTitle: "Check Report",
 
@@ -1092,9 +1092,9 @@ const FORM_DEFS = {
 
     code: "FM-EPS-31",
 
-    title: "ตารางวัดขนาดสึกหรอชิ้นส่วน (Dimensional Inspection)",
+    title: "Inspection Report",
 
-    shortTitle: "Inspection",
+    shortTitle: "Inspection Report",
 
     badgeBg: "bg-emerald-600",
 
@@ -1108,9 +1108,9 @@ const FORM_DEFS = {
 
     code: "FM-EPS-25",
 
-    title: "รายการเปลี่ยนชิ้นส่วน & เสนอราคา (Recommended Spare Parts)",
+    title: "รายการเปลี่ยนชิ้นส่วน",
 
-    shortTitle: "Spare Parts",
+    shortTitle: "รายการเปลี่ยนชิ้นส่วน",
 
     badgeBg: "bg-amber-600",
 
@@ -1124,7 +1124,7 @@ const FORM_DEFS = {
 
     code: "PHOTO_REPORT",
 
-    title: "รายงานภาพถ่ายประกอบ (Service Photo Report)",
+    title: "Photo Report",
 
     shortTitle: "Photo Report",
 
@@ -1140,9 +1140,9 @@ const FORM_DEFS = {
 
     code: "FM-EPS-45",
 
-    title: "แบบประเมินความพึงพอใจลูกค้า (Customer Satisfaction)",
+    title: "แบบประเมินความพึงพอใจ",
 
-    shortTitle: "Satisfaction",
+    shortTitle: "แบบประเมินความพึงพอใจ",
 
     badgeBg: "bg-rose-600",
 

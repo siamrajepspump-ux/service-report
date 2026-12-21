@@ -5002,7 +5002,8 @@ async function selectTicket(ticketNo) {
 
 
 
-    // Transition from Step 1 to Step 2
+    // Transition from Step 1 (or History tab) to Step 2 Workspace
+    switchTab("tab-service-report");
 
     const hero = document.getElementById("step1RequestHero");
 

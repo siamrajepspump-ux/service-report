@@ -497,6 +497,53 @@ def get_ticket(ticket_no: str):
             res["sales_person"] = resolve_sales_person(t)
             res["sales_group"] = resolve_sales_group(t)
             return res
+
+    # Fallback: allow opening saved reports / manual drafts even if ticket is not in CRM CSV
+    raw_ticket = ticket_no.strip()
+    saved_data = None
+    for fname in [f"{raw_ticket}_submitted.json", f"{raw_ticket}_draft.json"]:
+        fpath = os.path.join(REPORTS_DIR, fname)
+        if os.path.exists(fpath):
+            try:
+                with open(fpath, "r", encoding="utf-8") as sf:
+                    saved_data = json.load(sf)
+                break
+            except Exception:
+                pass
+
+    if not saved_data:
+        try:
+            cfg = gas_sync.get_gas_config()
+            if cfg.get("enabled") and cfg.get("webapp_url"):
+                resp = requests.get(f"{cfg['webapp_url']}?action=get_draft&ticket_no={raw_ticket}", timeout=15, allow_redirects=True)
+                if resp.status_code == 200:
+                    gd = resp.json()
+                    if isinstance(gd, dict) and gd.get("ok") is not False and (gd.get("request_no") or gd.get("ticket_no") or gd.get("customer")):
+                        saved_data = gd
+        except Exception:
+            pass
+
+    if saved_data:
+        return {
+            "RequestNo": raw_ticket,
+            "TicketNo": raw_ticket,
+            "TicketKey": raw_ticket,
+            "VtigerTicket": "",
+            "Customer": saved_data.get("customer") or "-",
+            "Site": saved_data.get("plant") or saved_data.get("site") or "-",
+            "ContactPerson": saved_data.get("contact_person") or "-",
+            "ContactPhone": saved_data.get("contact_no") or "-",
+            "Model": saved_data.get("pump_model") or saved_data.get("model") or "",
+            "SerialNo": saved_data.get("serial_no") or "",
+            "Product": saved_data.get("pump_brand") or "",
+            "ServiceBy": saved_data.get("serviced_by") or saved_data.get("tech_name") or "",
+            "SalesOrder": saved_data.get("sales_orders") or saved_data.get("so") or "",
+            "Status": saved_data.get("_status") or "Draft",
+            "sales_person": saved_data.get("sale_name") or saved_data.get("exp_sales_name") or "",
+            "sales_group": saved_data.get("exp_group") or "",
+            "_from_saved_report": True
+        }
+
     raise HTTPException(status_code=404, detail="Ticket not found")
 
 @app.post("/api/tickets/reload")

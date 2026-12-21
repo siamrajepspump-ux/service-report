@@ -1597,13 +1597,90 @@ class IsoPdfEngine:
                 # Divider Line 2
                 page.draw_line(pymupdf.Point(30, 142), pymupdf.Point(565, 142), color=(0, 0, 0), width=0.8)
 
-                # 4 Photo Slots: 2 cols x 2 rows
+                # Helper: pixel-accurate Thai-safe text wrapper (never splits Thai combining vowels/tones)
+                def _wrap_photo_px(text_val: str, first_max_w: float, next_max_w: float, size: float = 9.5, bold: bool = False) -> List[str]:
+                    txt = str(text_val or "").strip()
+                    if not txt:
+                        return []
+                    f_obj = pymupdf.Font(fontfile=(FONT_TH_B if bold else FONT_TH)) if self.has_th_font else pymupdf.Font("helv")
+                    THAI_COMBINING = set(
+                        "\u0e31\u0e34\u0e35\u0e36\u0e37\u0e38\u0e39\u0e3a"
+                        "\u0e47\u0e48\u0e49\u0e4a\u0e4b\u0e4c\u0e4d\u0e4e"
+                    )
+                    # Group base chars with following combining marks into indivisible grapheme clusters
+                    def _clusters(s: str) -> List[str]:
+                        out = []
+                        for ch in s:
+                            if ch in THAI_COMBINING and out:
+                                out[-1] += ch
+                            else:
+                                out.append(ch)
+                        return out
+
+                    lines: List[str] = []
+                    for para in txt.split("\n"):
+                        para = para.strip()
+                        if not para:
+                            continue
+                        words = para.split(" ")
+                        cur = ""
+                        for word in words:
+                            if not word:
+                                continue
+                            limit = first_max_w if len(lines) == 0 else next_max_w
+                            cand = f"{cur} {word}".strip() if cur else word
+                            if f_obj.text_length(cand, fontsize=size) <= limit:
+                                cur = cand
+                            else:
+                                if cur:
+                                    # If cur is reasonably full (>55% width), push cur and start word on next line
+                                    if f_obj.text_length(cur, fontsize=size) >= limit * 0.55:
+                                        lines.append(cur)
+                                        cur = ""
+                                    else:
+                                        # Word itself is a long Thai run without spaces — pack clusters onto cur first
+                                        cur_with_sp = cur + " "
+                                        rem_clusters = _clusters(word)
+                                        idx_c = 0
+                                        while idx_c < len(rem_clusters) and f_obj.text_length(cur_with_sp + rem_clusters[idx_c], fontsize=size) <= limit:
+                                            cur_with_sp += rem_clusters[idx_c]
+                                            idx_c += 1
+                                        lines.append(cur_with_sp.strip())
+                                        cur = ""
+                                        word = "".join(rem_clusters[idx_c:])
+                                        if not word:
+                                            continue
+
+                                limit = first_max_w if len(lines) == 0 else next_max_w
+                                if f_obj.text_length(word, fontsize=size) <= limit:
+                                    cur = word
+                                else:
+                                    chunk = ""
+                                    for cl in _clusters(word):
+                                        limit = first_max_w if len(lines) == 0 else next_max_w
+                                        if f_obj.text_length(chunk + cl, fontsize=size) <= limit:
+                                            chunk += cl
+                                        else:
+                                            if chunk:
+                                                lines.append(chunk)
+                                            chunk = cl
+                                    cur = chunk
+                        if cur:
+                            lines.append(cur)
+                    return lines
+
+                # 4 Photo Slots: 2 cols x 2 rows (160pt photo height + up to 3 readable Description lines below each photo)
                 slots = [
-                    {"img_rect": pymupdf.Rect(38, 150, 290, 330), "fig_y": 344, "desc_y": 360, "x": 38, "w": 252},
-                    {"img_rect": pymupdf.Rect(305, 150, 557, 330), "fig_y": 344, "desc_y": 360, "x": 305, "w": 252},
-                    {"img_rect": pymupdf.Rect(38, 376, 290, 556), "fig_y": 570, "desc_y": 586, "x": 38, "w": 252},
-                    {"img_rect": pymupdf.Rect(305, 376, 557, 556), "fig_y": 570, "desc_y": 586, "x": 305, "w": 252},
+                    {"img_rect": pymupdf.Rect(38, 148, 290, 308), "fig_y": 321, "desc_y": 334, "x": 38, "w": 252},
+                    {"img_rect": pymupdf.Rect(305, 148, 557, 308), "fig_y": 321, "desc_y": 334, "x": 305, "w": 252},
+                    {"img_rect": pymupdf.Rect(38, 368, 290, 528), "fig_y": 541, "desc_y": 554, "x": 38, "w": 252},
+                    {"img_rect": pymupdf.Rect(305, 368, 557, 528), "fig_y": 541, "desc_y": 554, "x": 305, "w": 252},
                 ]
+
+                overflow_descriptions: List[Tuple[str, str]] = []  # (fig_label, full_caption)
+                DESC_FONT_SIZE = 9.5
+                DESC_LINE_STEP = 11.2
+                DESC_LABEL_W = 47.0  # tight fit right after "Description : "
 
                 for i in range(4):
                     slot = slots[i]
@@ -1625,25 +1702,92 @@ class IsoPdfEngine:
                             except Exception as e:
                                 print(f"[PhotoReport] Error inserting b64 image: {e}")
 
-                        caption = p_info.get("caption", "")
-                        fig_label = p_info.get("figure") or str(fig_num)
+                        caption = str(p_info.get("caption", "") or "").strip()
+                        fig_label = str(p_info.get("figure") or fig_num)
                     else:
                         fig_label = str(fig_num)
                         caption = ""
 
-                    self._insert_text(page, slot["x"] + 10, slot["fig_y"], f"Figure :  {fig_label}", size=11, bold=True)
-                    self._insert_text(page, slot["x"], slot["desc_y"], f"Description :  {caption}", size=11, bold=False, max_w=slot["w"])
-                    page.draw_line(pymupdf.Point(slot["x"] + 65, slot["desc_y"] + 2), pymupdf.Point(slot["x"] + slot["w"], slot["desc_y"] + 2), color=(0.7, 0.7, 0.7), width=0.5)
+                    self._insert_text(page, slot["x"] + 6, slot["fig_y"], f"Figure :  {fig_label}", size=10.5, bold=True)
+                    self._insert_text(page, slot["x"], slot["desc_y"], "Description :", size=9.5, bold=True)
 
-                # Recommended Section (ON EVERY PHOTO PAGE)
-                self._insert_text(page, 38, 610, "Recommended", size=12, bold=True)
-                rec_lines = [628, 648, 668, 688]
-                for r_y in rec_lines:
-                    page.draw_line(pymupdf.Point(38, r_y), pymupdf.Point(557, r_y), color=(0.7, 0.7, 0.7), width=0.5)
+                    if caption:
+                        wrapped_desc = _wrap_photo_px(
+                            caption,
+                            first_max_w=slot["w"] - DESC_LABEL_W,
+                            next_max_w=slot["w"],
+                            size=DESC_FONT_SIZE,
+                            bold=False
+                        )
+                        if len(wrapped_desc) <= 3:
+                            for li, ltxt in enumerate(wrapped_desc):
+                                lx = (slot["x"] + DESC_LABEL_W) if li == 0 else slot["x"]
+                                ly = slot["desc_y"] + li * DESC_LINE_STEP
+                                self._insert_text(page, lx, ly, ltxt, size=DESC_FONT_SIZE, bold=False)
+                                page.draw_line(pymupdf.Point(lx, ly + 2), pymupdf.Point(slot["x"] + slot["w"], ly + 2), color=(0.82, 0.82, 0.82), width=0.4)
+                        else:
+                            # Option 2: Show 2.5 readable lines under photo + clean continuation link to bottom full-width note
+                            overflow_descriptions.append((fig_label, caption))
+                            self._insert_text(page, slot["x"] + DESC_LABEL_W, slot["desc_y"], wrapped_desc[0], size=DESC_FONT_SIZE, bold=False)
+                            page.draw_line(pymupdf.Point(slot["x"] + DESC_LABEL_W, slot["desc_y"] + 2), pymupdf.Point(slot["x"] + slot["w"], slot["desc_y"] + 2), color=(0.82, 0.82, 0.82), width=0.4)
+
+                            ly1 = slot["desc_y"] + DESC_LINE_STEP
+                            self._insert_text(page, slot["x"], ly1, wrapped_desc[1], size=DESC_FONT_SIZE, bold=False)
+                            page.draw_line(pymupdf.Point(slot["x"], ly1 + 2), pymupdf.Point(slot["x"] + slot["w"], ly1 + 2), color=(0.82, 0.82, 0.82), width=0.4)
+
+                            ly2 = slot["desc_y"] + 2 * DESC_LINE_STEP
+                            cont_tag = f"... (ต่อรายละเอียดด้านล่าง Figure {fig_label})"
+                            f_obj = pymupdf.Font(fontfile=FONT_TH_B) if self.has_th_font else pymupdf.Font("helv")
+                            tag_w = f_obj.text_length(cont_tag, fontsize=8.8)
+                            avail_l3 = max(0.0, slot["w"] - tag_w - 4.0)
+                            l3_prefix = ""
+                            if avail_l3 > 20.0 and len(wrapped_desc) > 2:
+                                prefix_lines = _wrap_photo_px(wrapped_desc[2], first_max_w=avail_l3, next_max_w=avail_l3, size=DESC_FONT_SIZE, bold=False)
+                                if prefix_lines:
+                                    l3_prefix = prefix_lines[0]
+                            if l3_prefix:
+                                f_norm = pymupdf.Font(fontfile=FONT_TH) if self.has_th_font else pymupdf.Font("helv")
+                                pw = f_norm.text_length(l3_prefix, fontsize=DESC_FONT_SIZE)
+                                self._insert_text(page, slot["x"], ly2, l3_prefix, size=DESC_FONT_SIZE, bold=False)
+                                self._insert_text(page, slot["x"] + pw + 2, ly2, cont_tag, size=8.8, bold=True, color=(0.05, 0.25, 0.55))
+                            else:
+                                self._insert_text(page, slot["x"], ly2, cont_tag, size=8.8, bold=True, color=(0.05, 0.25, 0.55))
+                            page.draw_line(pymupdf.Point(slot["x"], ly2 + 2), pymupdf.Point(slot["x"] + slot["w"], ly2 + 2), color=(0.82, 0.82, 0.82), width=0.4)
+                    else:
+                        page.draw_line(pymupdf.Point(slot["x"] + DESC_LABEL_W, slot["desc_y"] + 2), pymupdf.Point(slot["x"] + slot["w"], slot["desc_y"] + 2), color=(0.75, 0.75, 0.75), width=0.5)
+
+                # Bottom Area (y=592..710): Overflow Full Descriptions (if any) + Recommended Section
+                cur_bottom_y = 594.0
+                if overflow_descriptions:
+                    self._insert_text(page, 38, cur_bottom_y, "รายละเอียดเพิ่มเติม (Description Continued)", size=10.0, bold=True, color=(0.05, 0.25, 0.55))
+                    cur_bottom_y += 12.5
+                    ov_lines: List[str] = []
+                    for flbl, full_cap in overflow_descriptions:
+                        entry = f"Figure {flbl} : {full_cap}"
+                        ov_lines.extend(_wrap_photo_px(entry, first_max_w=516.0, next_max_w=516.0, size=9.2, bold=False))
+                    ov_step = 11.2 if len(ov_lines) <= 4 else 10.0
+                    ov_size = 9.2 if len(ov_lines) <= 4 else 8.5
+                    for ov_t in ov_lines[:5]:
+                        self._insert_text(page, 38, cur_bottom_y, ov_t, size=ov_size, bold=False)
+                        page.draw_line(pymupdf.Point(38, cur_bottom_y + 2), pymupdf.Point(557, cur_bottom_y + 2), color=(0.82, 0.82, 0.82), width=0.4)
+                        cur_bottom_y += ov_step
+                    cur_bottom_y += 6.0
+
+                # Recommended Section (ON EVERY PHOTO PAGE — pixel-wrapped with Thai grapheme safety!)
+                rec_header_y = max(cur_bottom_y, 602.0)
+                self._insert_text(page, 38, rec_header_y, "Recommended", size=11.5, bold=True)
+                avail_rec_h = 708.0 - (rec_header_y + 15.0)
+                rec_step = 18.0 if avail_rec_h >= 68.0 else 14.5
+                max_rec_lines = max(2, min(4, int(avail_rec_h // rec_step) + 1))
+                rec_ys = [rec_header_y + 15.0 + idx_r * rec_step for idx_r in range(max_rec_lines)]
+                for r_y in rec_ys:
+                    if r_y <= 710.0:
+                        page.draw_line(pymupdf.Point(38, r_y), pymupdf.Point(557, r_y), color=(0.7, 0.7, 0.7), width=0.5)
                 if chunk_rec:
-                    wrapped_rec = textwrap.wrap(chunk_rec, width=80)
-                    for r_i, line_t in enumerate(wrapped_rec[:4]):
-                        self._insert_text(page, 38, rec_lines[r_i] - 3, line_t, size=11, bold=False)
+                    wrapped_rec = _wrap_photo_px(chunk_rec, first_max_w=516.0, next_max_w=516.0, size=10.5, bold=False)
+                    for r_i, line_t in enumerate(wrapped_rec[:len(rec_ys)]):
+                        if rec_ys[r_i] <= 710.0:
+                            self._insert_text(page, 38, rec_ys[r_i] - 3, line_t, size=10.5, bold=False)
 
                 # Footer Divider Line
                 page.draw_line(pymupdf.Point(30, 715), pymupdf.Point(565, 715), color=(0, 0, 0), width=0.8)

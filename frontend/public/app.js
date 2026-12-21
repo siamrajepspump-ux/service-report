@@ -6278,6 +6278,8 @@ async function handlePhotoUpload(files) {
           state.activePhotoReportPhotos.push(data.photo);
         }
       } else {
+        console.error("[PhotoUpload] Server returned HTTP", res.status);
+        showToast(`⚠️ อัปโหลดรูปขึ้นเซิร์ฟเวอร์ไม่สำเร็จ (HTTP ${res.status}) กรุณาลองอัปโหลดใหม่อีกครั้ง`, "error");
         const objectUrl = URL.createObjectURL(fileToUpload);
         state.activePhotoReportPhotos.push({
           id: "local_" + Date.now() + "_" + Math.random().toString(36).substr(2, 5),
@@ -6291,6 +6293,7 @@ async function handlePhotoUpload(files) {
       }
     } catch (e) {
       console.error(e);
+      showToast("⚠️ เชื่อมต่อเซิร์ฟเวอร์อัปโหลดรูปไม่สำเร็จ กรุณาลองใหม่อีกครั้ง", "error");
       const objectUrl = URL.createObjectURL(fileToUpload);
       state.activePhotoReportPhotos.push({
         id: "local_" + Date.now() + "_" + Math.random().toString(36).substr(2, 5),

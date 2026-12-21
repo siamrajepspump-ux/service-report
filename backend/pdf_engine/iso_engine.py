@@ -16,7 +16,7 @@ from datetime import datetime
 import json
 import base64
 import textwrap
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List, Optional, Tuple
 import pymupdf
 from PIL import Image
 

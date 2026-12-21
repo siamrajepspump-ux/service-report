@@ -26,6 +26,7 @@ from datetime import datetime
 
 import openpyxl
 import requests
+import base64
 
 from fastapi import FastAPI, UploadFile, File, Form, Query, HTTPException, BackgroundTasks, Body, Response
 

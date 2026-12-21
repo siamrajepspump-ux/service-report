@@ -8218,7 +8218,7 @@ function renderBomPartsTable(filterText = "") {
 
     return `
 
-      <tr onclick="addPartFromBom(${realIndex})" class="hover:bg-red-50/40 active:bg-red-100/60 transition border-b border-slate-100 cursor-pointer">
+      <tr class="hover:bg-red-50/30 transition border-b border-slate-100">
 
         <td class="p-2 text-center font-mono font-bold text-slate-600 text-xs align-middle">${itemNo}</td>
 
@@ -8230,7 +8230,7 @@ function renderBomPartsTable(filterText = "") {
 
           ${isAdded ? `
 
-            <button type="button" onclick="event.stopPropagation(); addPartFromBom(${realIndex})" class="px-2 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-300 rounded-lg font-semibold text-[11px] transition shadow-xs cursor-pointer inline-flex items-center justify-center space-x-0.5 whitespace-nowrap" title="แตะเพื่อเพิ่มจำนวน">
+            <button type="button" onclick="addPartFromBom(${realIndex})" class="px-2 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-300 rounded-lg font-semibold text-[11px] transition shadow-xs cursor-pointer inline-flex items-center justify-center space-x-0.5 whitespace-nowrap" title="กดเพื่อเพิ่มจำนวน">
 
               <span>✔ แล้ว</span>
 
@@ -8240,7 +8240,7 @@ function renderBomPartsTable(filterText = "") {
 
           ` : `
 
-            <button type="button" onclick="event.stopPropagation(); addPartFromBom(${realIndex})" class="px-2.5 py-1.5 bg-red-600 hover:bg-red-500 text-white rounded-lg font-bold text-[11px] transition shadow-sm cursor-pointer inline-flex items-center justify-center whitespace-nowrap">
+            <button type="button" onclick="addPartFromBom(${realIndex})" class="px-2.5 py-1.5 bg-red-600 hover:bg-red-500 text-white rounded-lg font-bold text-[11px] transition shadow-sm cursor-pointer inline-flex items-center justify-center whitespace-nowrap">
 
               <span>+ เลือก</span>
 

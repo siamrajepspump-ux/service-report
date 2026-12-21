@@ -318,3 +318,24 @@ def restore_photo_file_from_drive(ticket_no: str, filename: str, target_path: st
     except Exception as e:
         print(f"[GAS:get_photo_data] Notice for {ticket_no}/{filename}: {e}")
     return False
+
+
+def list_reports_from_gas() -> Dict[str, Any]:
+    """Fetch all saved/submitted reports & Google Drive PDF links from Google Sheets via GAS v2.1."""
+    cfg = get_gas_config()
+    if not cfg.get("enabled") or not cfg.get("webapp_url"):
+        return {"reports": [], "spreadsheet_url": "", "folder_url": ""}
+    try:
+        url = cfg["webapp_url"]
+        resp = requests.get(f"{url}?action=list_reports", timeout=20, allow_redirects=True)
+        if resp.status_code == 200:
+            data = resp.json()
+            if isinstance(data, dict) and data.get("ok"):
+                return {
+                    "reports": data.get("reports", []) if isinstance(data.get("reports"), list) else [],
+                    "spreadsheet_url": data.get("spreadsheet_url", ""),
+                    "folder_url": data.get("folder_url", "")
+                }
+    except Exception as e:
+        print(f"[GAS:list_reports] Notice: {e}")
+    return {"reports": [], "spreadsheet_url": "", "folder_url": ""}

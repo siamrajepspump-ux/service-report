@@ -1,7 +1,7 @@
 /**
  * =============================================================================
  * SIAMRAJ SERVICE REPORT — Google Apps Script (Backend Database & Google Drive)
- * Version: 2.0.0
+ * Version: 2.1.0
  * =============================================================================
  *
  * หน้าที่ของสคริปต์นี้:
@@ -419,18 +419,81 @@ function doGet(e) {
       });
     }
 
+    // -------------------------------------------------------------------------
+    // ACTION: list_reports (Return all saved/submitted reports from Google Sheet)
+    // -------------------------------------------------------------------------
+    if (action === 'list_reports') {
+      const ss = getSpreadsheet();
+      const sheet = setupSheet();
+      const pdfFolder = getOrCreateFolder(FOLDER_NAME);
+      const lastRow = sheet.getLastRow();
+      const reports = [];
+      if (lastRow > 1) {
+        const rows = sheet.getRange(2, 1, lastRow - 1, 14).getValues();
+        for (let i = rows.length - 1; i >= 0; i--) {
+          const r = rows[i];
+          const tNo = String(r[2] || '').trim();
+          if (!tNo) continue;
+          const rawStatus = String(r[1] || 'submitted').trim().toLowerCase();
+          const pdfLink = String(r[12] || '').trim();
+          const rawDateCell = r[13] || r[0] || '';
+          let lastUpd = '';
+          if (rawDateCell instanceof Date) {
+            lastUpd = Utilities.formatDate(rawDateCell, 'Asia/Bangkok', 'yyyy-MM-dd HH:mm');
+          } else {
+            const s = String(rawDateCell).trim();
+            // Convert "dd/MM/yyyy HH:mm:ss" -> "yyyy-MM-dd HH:mm" for proper chronological sorting
+            const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/);
+            if (m) {
+              const dd = ('0' + m[1]).slice(-2);
+              const mm = ('0' + m[2]).slice(-2);
+              const yyyy = m[3];
+              const hh = m[4] ? ('0' + m[4]).slice(-2) : '00';
+              const mi = m[5] ? m[5] : '00';
+              lastUpd = `${yyyy}-${mm}-${dd} ${hh}:${mi}`;
+            } else {
+              lastUpd = s;
+            }
+          }
+          reports.push({
+            ticket_no: tNo,
+            status: rawStatus === 'draft' ? 'draft' : 'submitted',
+            customer: String(r[3] || '-').trim() || '-',
+            plant: String(r[4] || '').trim(),
+            model: String(r[5] || '').trim(),
+            serial: String(r[6] || '').trim(),
+            serviced_by: String(r[7] || '-').trim() || '-',
+            serviced_date: String(r[8] || '').trim(),
+            forms_included: String(r[9] || '').trim(),
+            drive_pdf_url: pdfLink.indexOf('http') === 0 ? pdfLink : '',
+            updated_at: lastUpd,
+            source: 'google_drive'
+          });
+        }
+      }
+      return jsonOut({
+        ok: true,
+        reports: reports,
+        spreadsheet_url: ss.getUrl(),
+        folder_url: pdfFolder.getUrl(),
+        total_records: reports.length
+      });
+    }
+
     // Default health check
     const ss = getSpreadsheet();
     const sheet = setupSheet();
+    const pdfFolder = getOrCreateFolder(FOLDER_NAME);
     const count = Math.max(0, sheet.getLastRow() - 1);
     return jsonOut({
       ok: true,
-      version: '2.0.0',
+      version: '2.1.0',
       service: 'Siamraj Service Report GAS Database API',
       status: 'online',
-      features: ['get_draft', 'upload_photo', 'get_photos', 'get_photo_data', 'save_photo_meta', 'delete_photo', 'clear_draft'],
+      features: ['list_reports', 'get_draft', 'upload_photo', 'get_photos', 'get_photo_data', 'save_photo_meta', 'delete_photo', 'clear_draft'],
       spreadsheet_name: ss.getName(),
       spreadsheet_url: ss.getUrl(),
+      folder_url: pdfFolder.getUrl(),
       sheet_name: SHEET_NAME,
       folder_name: FOLDER_NAME,
       total_records: count,

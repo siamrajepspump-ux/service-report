@@ -8749,9 +8749,27 @@ async function loadReportsList() {
 
   if (!tbody) return;
 
+  // Populate Google Sheet & Google Drive PDF Folder quick-links (non-blocking)
+  fetch(`/api/reports/cloud-links?_t=${Date.now()}`, { cache: "no-store" })
+    .then(r => r.ok ? r.json() : null)
+    .then(info => {
+      if (!info) return;
+      const sheetBtn = document.getElementById("btnOpenCloudSheet");
+      const driveBtn = document.getElementById("btnOpenCloudDriveFolder");
+      if (sheetBtn && info.spreadsheet_url) {
+        sheetBtn.href = info.spreadsheet_url;
+        sheetBtn.classList.remove("hidden");
+      }
+      if (driveBtn && info.folder_url) {
+        driveBtn.href = info.folder_url;
+        driveBtn.classList.remove("hidden");
+      }
+    })
+    .catch(() => {});
+
   try {
 
-    const res = await fetch("/api/reports");
+    const res = await fetch(`/api/reports?_t=${Date.now()}`, { cache: "no-store" });
 
     const reports = await res.json();
 
@@ -8768,7 +8786,7 @@ async function loadReportsList() {
       const serverTicketSet = new Set(reports.map(r => String(r.ticket_no)));
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
-        if (k && k.startsWith("siamraj_draft_") && !k.startsWith("siamraj_draft_time_")) {
+        if (k && k.startsWith("siamraj_draft_") && !k.startsWith("siamraj_draft_time_") && !k.startsWith("siamraj_draft_cleared_")) {
           const tNo = k.replace("siamraj_draft_", "");
           if (!serverTicketSet.has(tNo)) {
             const raw = localStorage.getItem(k);
@@ -8830,9 +8848,9 @@ async function loadReportsList() {
 
         <td class="p-3 text-center">
 
-          <div class="flex items-center justify-center space-x-1">
+          <div class="flex flex-wrap items-center justify-center gap-1">
 
-            ${renderPdfLinks(r.ticket_no, r.generated_files)}
+            ${renderPdfLinks(r.ticket_no, r.generated_files, r.drive_pdf_url)}
 
           </div>
 
@@ -8866,23 +8884,49 @@ async function loadReportsList() {
 
 
 
-function renderPdfLinks(ticketNo, files) {
+function renderPdfLinks(ticketNo, files, drivePdfUrl) {
 
-  if (!files || Object.keys(files).length === 0) {
+  const links = [];
+
+  if (drivePdfUrl && String(drivePdfUrl).startsWith("http")) {
+
+    links.push(`
+
+      <a href="${drivePdfUrl}" target="_blank" rel="noopener noreferrer" class="px-2 py-0.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded text-[10px] font-bold inline-flex items-center" title="เปิดไฟล์ PDF ถาวรจาก Google Drive">
+
+        PDF (Drive)
+
+      </a>
+
+    `);
+
+  }
+
+  if (files && Object.keys(files).length > 0) {
+
+    Object.entries(files).forEach(([key, url]) => {
+
+      links.push(`
+
+        <button onclick="openPdfModal('${key} - ${ticketNo}', '${url}')" class="px-1.5 py-0.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded text-[10px] font-bold">
+
+          ${key}
+
+        </button>
+
+      `);
+
+    });
+
+  }
+
+  if (links.length === 0) {
 
     return `<span class="text-slate-400 text-[11px]">-</span>`;
 
   }
 
-  return Object.entries(files).map(([key, url]) => `
-
-    <button onclick="openPdfModal('${key} - ${ticketNo}', '${url}')" class="px-1.5 py-0.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded text-[10px] font-bold">
-
-      ${key}
-
-    </button>
-
-  `).join("");
+  return links.join("");
 
 }
 

@@ -1581,6 +1581,7 @@ def load_draft(ticket_no: str, response: Response):
                     if resp.status_code == 200:
                         gas_data = resp.json()
                         if gas_data and gas_data.get("ok") is not False and (gas_data.get("request_no") or gas_data.get("ticket_no") or gas_data.get("customer")):
+                            os.makedirs(REPORTS_DIR, exist_ok=True)
                             with open(file_path, "w", encoding="utf-8") as f:
                                 json.dump(gas_data, f, ensure_ascii=False, indent=2)
                             return gas_data
@@ -1614,52 +1615,98 @@ def reset_report(ticket_no: str):
 
 
 
+@app.get("/api/reports/cloud-links")
+def get_reports_cloud_links():
+    """Return Google Sheet & Google Drive PDF Folder URLs from live GAS."""
+    info = gas_sync.list_reports_from_gas()
+    if not info.get("spreadsheet_url"):
+        cfg = gas_sync.get_gas_config()
+        if cfg.get("enabled") and cfg.get("webapp_url"):
+            try:
+                r = requests.get(cfg["webapp_url"], timeout=10, allow_redirects=True)
+                if r.status_code == 200:
+                    d = r.json()
+                    info["spreadsheet_url"] = d.get("spreadsheet_url", "")
+                    info["folder_url"] = d.get("folder_url", "")
+            except Exception:
+                pass
+    return {
+        "ok": True,
+        "spreadsheet_url": info.get("spreadsheet_url", ""),
+        "folder_url": info.get("folder_url", "")
+    }
+
+
 @app.get("/api/reports")
 def list_reports(response: Response):
     response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
     response.headers["Pragma"] = "no-cache"
     response.headers["Expires"] = "0"
 
-    reports = []
+    by_ticket: Dict[str, Dict[str, Any]] = {}
 
+    # 1. Load permanent cloud reports from Google Sheets / Google Drive (survives Render restarts!)
+    try:
+        cloud_info = gas_sync.list_reports_from_gas()
+        for cr in cloud_info.get("reports", []):
+            t_no = str(cr.get("ticket_no", "")).strip()
+            if not t_no:
+                continue
+            by_ticket[t_no] = {
+                "ticket_no": t_no,
+                "customer": cr.get("customer") or "-",
+                "status": cr.get("status") or "submitted",
+                "updated_at": cr.get("updated_at") or "",
+                "serviced_by": cr.get("serviced_by") or "-",
+                "forms_included": cr.get("forms_included") or "",
+                "drive_pdf_url": cr.get("drive_pdf_url") or "",
+                "generated_files": {},
+                "source": "google_drive"
+            }
+    except Exception as ce:
+        print(f"[ListReports] Cloud fetch notice: {ce}")
+
+    # 2. Merge local Render reports (prefer submitted over draft, keep drive_pdf_url from cloud if present)
     if os.path.exists(REPORTS_DIR):
+        # Process draft files first, then submitted files so submitted overrides draft
+        json_files = sorted(
+            [fn for fn in os.listdir(REPORTS_DIR) if fn.endswith(".json")],
+            key=lambda fn: (0 if "_draft" in fn else 1, fn)
+        )
+        for fname in json_files:
+            fpath = os.path.join(REPORTS_DIR, fname)
+            try:
+                with open(fpath, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                t_no = str(data.get("ticket_no") or fname.replace("_submitted.json", "").replace("_draft.json", "").replace(".json", "")).strip()
+                if not t_no:
+                    continue
+                existing = by_ticket.get(t_no, {})
+                local_files = data.get("_generated_files", {})
+                # Only keep local PDF links if the files actually exist on current Render disk
+                valid_local_files = {}
+                if isinstance(local_files, dict):
+                    ticket_out_dir = os.path.join(OUTPUT_PDF_DIR, t_no)
+                    for k, u in local_files.items():
+                        fn_only = os.path.basename(str(u))
+                        if os.path.exists(os.path.join(ticket_out_dir, fn_only)):
+                            valid_local_files[k] = u
+                by_ticket[t_no] = {
+                    "ticket_no": t_no,
+                    "customer": data.get("customer") or existing.get("customer") or "-",
+                    "status": data.get("_status") or existing.get("status") or "saved",
+                    "updated_at": data.get("_updated_at") or existing.get("updated_at") or "",
+                    "serviced_by": data.get("serviced_by") or existing.get("serviced_by") or "-",
+                    "forms_included": existing.get("forms_included") or "",
+                    "drive_pdf_url": existing.get("drive_pdf_url") or "",
+                    "generated_files": valid_local_files,
+                    "source": "hybrid" if existing else "local"
+                }
+            except Exception:
+                pass
 
-        for fname in os.listdir(REPORTS_DIR):
-
-            if fname.endswith(".json"):
-
-                fpath = os.path.join(REPORTS_DIR, fname)
-
-                try:
-
-                    with open(fpath, "r", encoding="utf-8") as f:
-
-                        data = json.load(f)
-
-                        reports.append({
-
-                            "ticket_no": data.get("ticket_no", fname.replace(".json", "")),
-
-                            "customer": data.get("customer", "-"),
-
-                            "status": data.get("_status", "saved"),
-
-                            "updated_at": data.get("_updated_at", ""),
-
-                            "serviced_by": data.get("serviced_by", "-"),
-
-                            "generated_files": data.get("_generated_files", [])
-
-                        })
-
-                except:
-
-                    pass
-
-    # Sort by updated_at desc
-
-    reports.sort(key=lambda x: x.get("updated_at", ""), reverse=True)
-
+    reports = list(by_ticket.values())
+    reports.sort(key=lambda x: str(x.get("updated_at", "")), reverse=True)
     return reports
 
 

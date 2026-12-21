@@ -1015,30 +1015,75 @@ class IsoPdfEngine:
         self._insert_text(page, 351, 264.8, _clean(data.get("serial_no")), size=10.5, bold=True, max_w=72)
 
         # 2. Measurement Table Rows (11 Master Parts / 19 positions)
+        # Format: (is_std_anchor, std_y, row_y, part_label, part_y_top, part_y_mid, part_y_bot, pair_lower_idx)
         row_mappings = [
-            (True, 334.0, 326.5),   # 0: ROTOR OD - UPPER
-            (False, None, 341.4),   # 1: ROTOR OD - LOWER
-            (True, 363.8, 356.3),   # 2: ROTOR ID - UPPER
-            (False, None, 371.1),   # 3: ROTOR ID - LOWER
-            (True, 394.0, 386.5),   # 4: ROTOR TOOTH LENGTH
-            (True, 423.3, 415.8),   # 5: IDLER OD - UPPER
-            (False, None, 430.7),   # 6: IDLER OD - LOWER
-            (True, 453.0, 445.6),   # 7: IDLER BUSHING ID - UPPER
-            (False, None, 460.4),   # 8: IDLER BUSHING ID - LOWER
-            (True, 483.5, 476.0),   # 9: IDLER TOOTH LENGTH
-            (True, 512.4, 505.0),   # 10: IDLER PIN OD - UPPER
-            (False, None, 519.8),   # 11: IDLER PIN OD - LOWER
-            (True, 542.1, 534.7),   # 12: SHAFT OD - UPPER
-            (False, None, 549.6),   # 13: SHAFT OD - LOWER
-            (True, 572.0, 564.5),   # 14: SHAFT BUSHING ID - UPPER
-            (False, None, 579.4),   # 15: SHAFT BUSHING ID - LOWER
-            (True, 602.5, 595.0),   # 16: CRESCENT LENGTH
-            (True, 631.5, 624.0),   # 17: CASING ID - UPPER
-            (False, None, 638.9),   # 18: CASING ID - LOWER
+            (True,  334.0, 326.5, "OD ROTOR",            315.12, 330.04, 344.96, 1),    # 0: ROTOR OD - UPPER
+            (False, None,  341.4, "OD ROTOR (LOWER)",    315.12, 330.04, 344.96, None), # 1: ROTOR OD - LOWER
+            (True,  363.8, 356.3, "ID ROTOR",            344.96, 359.88, 374.80, 3),    # 2: ROTOR ID - UPPER
+            (False, None,  371.1, "ID ROTOR (LOWER)",    344.96, 359.88, 374.80, None), # 3: ROTOR ID - LOWER
+            (True,  394.0, 386.5, "ROTOR TOOTH LENGTH",  374.80, 389.72, 404.65, None), # 4: ROTOR TOOTH LENGTH
+            (True,  423.3, 415.8, "OD IDLER",            404.65, 419.57, 434.49, 6),    # 5: IDLER OD - UPPER
+            (False, None,  430.7, "OD IDLER (LOWER)",    404.65, 419.57, 434.49, None), # 6: IDLER OD - LOWER
+            (True,  453.0, 445.6, "ID IDLER BUSHING",    434.49, 449.41, 464.33, 8),    # 7: IDLER BUSHING ID - UPPER
+            (False, None,  460.4, "ID IDLER BUSHING (L)",434.49, 449.41, 464.33, None), # 8: IDLER BUSHING ID - LOWER
+            (True,  483.5, 476.0, "IDLER TOOTH LENGTH",  464.33, 479.25, 494.17, None), # 9: IDLER TOOTH LENGTH
+            (True,  512.4, 505.0, "OD IDLER PIN",        494.17, 509.09, 524.01, 11),   # 10: IDLER PIN OD - UPPER
+            (False, None,  519.8, "OD IDLER PIN (LOWER)",494.17, 509.09, 524.01, None), # 11: IDLER PIN OD - LOWER
+            (True,  542.1, 534.7, "OD SHAFT",            524.01, 538.93, 553.85, 13),   # 12: SHAFT OD - UPPER
+            (False, None,  549.6, "OD SHAFT (LOWER)",    524.01, 538.93, 553.85, None), # 13: SHAFT OD - LOWER
+            (True,  572.0, 564.5, "ID SHAFT BUSHING",    553.85, 568.77, 583.69, 15),   # 14: SHAFT BUSHING ID - UPPER
+            (False, None,  579.4, "ID SHAFT BUSHING (L)",553.85, 568.77, 583.69, None), # 15: SHAFT BUSHING ID - LOWER
+            (True,  602.5, 595.0, "CRESCENT LENGTH",     583.69, 598.61, 613.53, None), # 16: CRESCENT LENGTH
+            (True,  631.5, 624.0, "ID CASING",           613.53, 628.45, 643.37, 18),   # 17: CASING ID - UPPER
+            (False, None,  638.9, "ID CASING (LOWER)",   613.53, 628.45, 643.37, None), # 18: CASING ID - LOWER
         ]
 
+        # Pixel-accurate text wrapper for Smart Auto Remark (Option 3)
+        def _wrap_insp_px(text_val: str, max_w: float, size: float, bold: bool = False) -> List[str]:
+            txt = str(text_val or "").strip()
+            if not txt:
+                return []
+            if self.has_th_font:
+                f_obj = pymupdf.Font(fontfile=FONT_TH_B if bold else FONT_TH)
+            else:
+                f_obj = pymupdf.Font("helv")
+            out_lines: List[str] = []
+            for para in txt.split("\n"):
+                para = para.strip()
+                if not para:
+                    continue
+                words = para.split(" ")
+                cur = ""
+                for w in words:
+                    if not w:
+                        continue
+                    cand = f"{cur} {w}".strip() if cur else w
+                    if f_obj.text_length(cand, fontsize=size) <= max_w:
+                        cur = cand
+                    else:
+                        if cur:
+                            out_lines.append(cur)
+                            cur = ""
+                        if f_obj.text_length(w, fontsize=size) <= max_w:
+                            cur = w
+                        else:
+                            chunk = ""
+                            for ch in w:
+                                if f_obj.text_length(chunk + ch, fontsize=size) <= max_w:
+                                    chunk += ch
+                                else:
+                                    if chunk:
+                                        out_lines.append(chunk)
+                                    chunk = ch
+                            cur = chunk
+                if cur:
+                    out_lines.append(cur)
+            return out_lines
+
         measurements = data.get("measurements", [])
-        for idx, (is_std_anchor, std_y, row_y) in enumerate(row_mappings):
+        footnote_remarks: List[Tuple[str, str, str]] = []  # (marker, part_label, full_text)
+
+        for idx, (is_std_anchor, std_y, row_y, part_label, py_top, py_mid, py_bot, pair_lower_idx) in enumerate(row_mappings):
             if idx >= len(measurements):
                 break
             m = measurements[idx]
@@ -1079,11 +1124,77 @@ class IsoPdfEngine:
             self._insert_centered_text(page, 406.92, row_y, fi_a, size=10.0, bold=True)
             self._insert_centered_text(page, 455.55, row_y, fi_b, size=10.0, bold=True)
 
-            # Remark (Col 7: cx = 515.14)
+            # Smart Auto Remark (Col 7: x=479.69..550.20, width=70.51, safe inner width=64.0)
             rem = str(m.get("remark", "")).strip()
             if rem and rem != "-":
-                color = (0, 0.5, 0) if rem == "PASS" else ((0.8, 0, 0) if rem == "FAIL" else (0, 0, 0))
-                self._insert_centered_text(page, 515.14, row_y, rem, size=9.5, bold=True, color=color)
+                color = (0, 0.5, 0) if rem.upper() == "PASS" else ((0.8, 0, 0) if rem.upper() == "FAIL" else (0, 0, 0))
+                rem_1line = _wrap_insp_px(rem, max_w=64.0, size=9.0, bold=True)
+
+                if len(rem_1line) <= 1:
+                    # Case 1 (Short): fits on 1 crisp line inside REMARK cell
+                    self._insert_centered_text(page, 514.95, row_y, rem, size=9.0, bold=True, color=color)
+                else:
+                    # Check if we can merge UPPER+LOWER Remark box for medium 2-3 line text
+                    lower_has_rem = False
+                    if is_std_anchor and pair_lower_idx is not None and pair_lower_idx < len(measurements):
+                        lm = measurements[pair_lower_idx] or {}
+                        lrem = str(lm.get("remark", "")).strip()
+                        if lrem and lrem != "-":
+                            lower_has_rem = True
+
+                    can_use_merged_box = is_std_anchor and (not lower_has_rem)
+                    rem_wrap_med = _wrap_insp_px(rem, max_w=64.0, size=8.0, bold=False)
+
+                    if can_use_merged_box and len(rem_wrap_med) <= 3:
+                        # Case 2 (Medium): merge UPPER+LOWER Remark box cleanly and draw 2-3 wrapped lines
+                        page.draw_rect(
+                            pymupdf.Rect(480.4, py_mid - 0.9, 549.5, py_mid + 0.9),
+                            color=None,
+                            fill=(1, 1, 1)
+                        )
+                        line_step = 9.0
+                        box_h = py_bot - py_top
+                        start_y = py_top + (box_h - (len(rem_wrap_med) - 1) * line_step) / 2.0 + 2.8
+                        for li, ltxt in enumerate(rem_wrap_med):
+                            self._insert_text(page, 482.8, start_y + li * line_step, ltxt, size=8.0, bold=False, color=color)
+                    else:
+                        # Case 3 (Extra-Long): show clean reference marker (*1, *2...) in REMARK & print full detail below
+                        marker = f"*{len(footnote_remarks) + 1}"
+                        footnote_remarks.append((marker, part_label, rem))
+                        self._insert_centered_text(page, 514.95, row_y, f"หมายเหตุ {marker}", size=8.5, bold=True, color=(0.05, 0.25, 0.55))
+
+        # Render full-width Remark Detail footnotes cleanly at bottom when any long remarks exist
+        if footnote_remarks:
+            # Primary clean space below Approve By (x=66..458, y=795..834 — clears FM-EPS-31 footer at x=464.5)
+            fn_lines: List[Tuple[str, bool]] = []
+            for marker, plabel, ftxt in footnote_remarks:
+                full_entry = f"{marker} ({plabel}): {ftxt}"
+                wrapped = _wrap_insp_px(full_entry, max_w=390.0, size=8.5, bold=False)
+                for w_idx, wl in enumerate(wrapped):
+                    fn_lines.append((wl, w_idx == 0))
+
+            fn_size = 8.5 if len(fn_lines) <= 4 else 7.8
+            fn_step = 9.8 if len(fn_lines) <= 4 else 8.6
+            if fn_size < 8.5:
+                fn_lines = []
+                for marker, plabel, ftxt in footnote_remarks:
+                    full_entry = f"{marker} ({plabel}): {ftxt}"
+                    for w_idx, wl in enumerate(_wrap_insp_px(full_entry, max_w=390.0, size=fn_size, bold=False)):
+                        fn_lines.append((wl, w_idx == 0))
+
+            # Draw subtle top divider & full readable footnote text
+            base_fn_y = 803.0
+            page.draw_line(pymupdf.Point(66.0, base_fn_y - 8.0), pymupdf.Point(456.0, base_fn_y - 8.0), color=(0.75, 0.75, 0.75), width=0.4)
+            self._insert_text(page, 66.0, base_fn_y, "หมายเหตุเพิ่มเติม (Remark Detail):", size=8.5, bold=True, color=(0.05, 0.25, 0.55))
+            for fl_idx, (fl_txt, _) in enumerate(fn_lines[:4]):
+                self._insert_text(page, 66.0, base_fn_y + 10.0 + fl_idx * fn_step, fl_txt, size=fn_size, bold=False, color=(0, 0, 0))
+            # If more than 4 lines, continue neatly in the open left space below the table (x=66..280, y=654..683)
+            if len(fn_lines) > 4:
+                extra_lines: List[str] = []
+                for fl_txt, _ in fn_lines[4:]:
+                    extra_lines.extend(_wrap_insp_px(fl_txt, max_w=212.0, size=8.0, bold=False))
+                for ex_idx, ex_txt in enumerate(extra_lines[:4]):
+                    self._insert_text(page, 66.0, 654.0 + ex_idx * 9.0, ex_txt, size=8.0, bold=False, color=(0, 0, 0))
 
         # 3. Note : Measuring with ... (y=668.2, x=365..540)
         measuring_with = data.get("measuring_with", data.get("note_measuring_with", "Vernier Caliper"))

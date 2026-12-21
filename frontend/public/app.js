@@ -3583,8 +3583,7 @@ function loadInstanceDataIntoDom(inst) {
     }
 
     if (document.getElementById("photo_job")) {
-      const defaultJob = d.job || document.getElementById("photo_job")?.value?.trim() || document.getElementById("sr_request_no")?.value?.trim() || (state.currentTicket?.RequestNo || "").trim() || "";
-      document.getElementById("photo_job").value = defaultJob;
+      syncPhotoJobUiFromValue(d.job || "");
     }
 
     if (document.getElementById("photo_date")) {
@@ -5181,7 +5180,9 @@ async function selectTicket(ticketNo) {
 
     if (document.getElementById("photo_plant")) document.getElementById("photo_plant").value = siteVal;
 
-    if (document.getElementById("photo_job")) document.getElementById("photo_job").value = activeReqNo;
+    // Leave Photo Report Job blank by default (user selects from 4-option dropdown)
+    if (typeof syncPhotoJobUiFromValue === "function") syncPhotoJobUiFromValue("");
+    else if (document.getElementById("photo_job")) document.getElementById("photo_job").value = "";
 
     if (document.getElementById("photo_date")) {
 
@@ -6278,23 +6279,16 @@ function setupPhotoDropzone() {
 async function handlePhotoUpload(files) {
   if (!files || files.length === 0) return;
 
-  // Prioritize photo_job first so if technician typed job on photo screen, it's used
-  let ticketNo = document.getElementById("photo_job")?.value?.trim()
-    || document.getElementById("sr_request_no")?.value?.trim()
+  // Use real Request No. / Ticket No. for photo storage folder (never photo_job label text)
+  let ticketNo = document.getElementById("sr_request_no")?.value?.trim()
+    || (state.currentTicket && (state.currentTicket.RequestNo || state.currentTicket.TicketNo))
     || document.getElementById("heroRequestInput")?.value?.trim()
     || document.getElementById("bannerTicketNo")?.textContent.replace(/[^0-9a-zA-Z]/g, "").trim()
-    || (state.currentTicket && (state.currentTicket.RequestNo || state.currentTicket.TicketNo))
     || "";
 
   if (!ticketNo) {
-    ticketNo = prompt("กรุณาระบุเลขที่ Request No. หรือ Job No. สำหรับรูปภาพนี้:", "DRAFT") || "DRAFT";
+    ticketNo = prompt("กรุณาระบุเลขที่ Request No. สำหรับรูปภาพนี้:", "DRAFT") || "DRAFT";
     ticketNo = ticketNo.trim() || "DRAFT";
-  }
-
-  // Sync into photo_job DOM field if empty
-  const photoJobEl = document.getElementById("photo_job");
-  if (photoJobEl && (!photoJobEl.value.trim() || photoJobEl.value.trim() === "-")) {
-    photoJobEl.value = ticketNo;
   }
 
   const category = document.getElementById("photoCategory")?.value || "ทั่วไป / ก่อนทำ";
@@ -9072,8 +9066,92 @@ function closePdfModal() {
 
 
 
+function onPhotoJobTypeChange() {
+  const sel = document.getElementById("photo_job_type");
+  const extra = document.getElementById("photo_job_extra");
+  if (!sel || !extra) return;
+
+  const val = sel.value;
+  if (val === "ถอดตรวจเช็ค") {
+    extra.placeholder = "ระบุเลข Job ถอดตรวจเช็ค (เช่น 215/69)...";
+    extra.classList.remove("hidden");
+    extra.focus();
+  } else if (val === "ประกอบซ่อม") {
+    extra.placeholder = "ระบุเลข Job ประกอบซ่อม (เช่น 215/69)...";
+    extra.classList.remove("hidden");
+    extra.focus();
+  } else if (val === "__other__") {
+    extra.placeholder = "ระบุประเภทงาน / เลขที่ Job เอง...";
+    extra.classList.remove("hidden");
+    extra.focus();
+  } else {
+    extra.value = "";
+    extra.classList.add("hidden");
+  }
+  updatePhotoJobValue();
+}
+
+function updatePhotoJobValue() {
+  const sel = document.getElementById("photo_job_type");
+  const extra = document.getElementById("photo_job_extra");
+  const hidden = document.getElementById("photo_job");
+  if (!hidden) return;
+
+  const selVal = sel ? sel.value : "";
+  const extraVal = extra ? extra.value.trim() : "";
+
+  let combined = "";
+  if (selVal === "Start up Commissioning") {
+    combined = "Start up Commissioning";
+  } else if (selVal === "ถอดตรวจเช็ค" || selVal === "ประกอบซ่อม") {
+    combined = extraVal ? `${selVal} ${extraVal}` : selVal;
+  } else if (selVal === "__other__") {
+    combined = extraVal;
+  } else {
+    combined = "";
+  }
+
+  hidden.value = combined;
+  hidden.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+function syncPhotoJobUiFromValue(rawVal) {
+  const sel = document.getElementById("photo_job_type");
+  const extra = document.getElementById("photo_job_extra");
+  const hidden = document.getElementById("photo_job");
+  const s = String(rawVal || "").trim();
+
+  if (hidden) hidden.value = s;
+  if (!sel || !extra) return;
+
+  if (!s || s === "-") {
+    sel.value = "";
+    extra.value = "";
+    extra.classList.add("hidden");
+  } else if (s.toLowerCase() === "start up commissioning") {
+    sel.value = "Start up Commissioning";
+    extra.value = "";
+    extra.classList.add("hidden");
+  } else if (s.startsWith("ถอดตรวจเช็ค")) {
+    sel.value = "ถอดตรวจเช็ค";
+    extra.value = s.slice("ถอดตรวจเช็ค".length).trim();
+    extra.placeholder = "ระบุเลข Job ถอดตรวจเช็ค (เช่น 215/69)...";
+    extra.classList.remove("hidden");
+  } else if (s.startsWith("ประกอบซ่อม")) {
+    sel.value = "ประกอบซ่อม";
+    extra.value = s.slice("ประกอบซ่อม".length).trim();
+    extra.placeholder = "ระบุเลข Job ประกอบซ่อม (เช่น 215/69)...";
+    extra.classList.remove("hidden");
+  } else {
+    sel.value = "__other__";
+    extra.value = s;
+    extra.placeholder = "ระบุประเภทงาน / เลขที่ Job เอง...";
+    extra.classList.remove("hidden");
+  }
+}
+
 async function previewPhotoReportPdf() {
-  const ticketNo = document.getElementById("sr_request_no")?.value.trim() || document.getElementById("photo_job")?.value.trim() || document.getElementById("heroRequestInput")?.value.trim() || "DRAFT";
+  const ticketNo = document.getElementById("sr_request_no")?.value.trim() || (state.currentTicket && (state.currentTicket.RequestNo || state.currentTicket.TicketNo)) || document.getElementById("heroRequestInput")?.value.trim() || "DRAFT";
   if (!ticketNo) {
     alert("กรุณาระบุเลขที่ใบงาน (Ticket No.)");
     return;
@@ -9170,7 +9248,7 @@ async function previewPhotoReportPdf() {
 
 
 async function downloadPhotoReportExcel() {
-  const ticketNo = document.getElementById("sr_request_no")?.value.trim() || document.getElementById("photo_job")?.value.trim() || document.getElementById("heroRequestInput")?.value.trim() || "DRAFT";
+  const ticketNo = document.getElementById("sr_request_no")?.value.trim() || (state.currentTicket && (state.currentTicket.RequestNo || state.currentTicket.TicketNo)) || document.getElementById("heroRequestInput")?.value.trim() || "DRAFT";
   if (!ticketNo) {
     alert("กรุณาระบุเลขที่ใบงาน (Ticket No.)");
     return;

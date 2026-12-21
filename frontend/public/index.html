@@ -3234,9 +3234,29 @@
 
             <div>
 
-              <label class="block font-medium text-slate-600 mb-1">Job No. (เลขที่ Job)</label>
+              <label class="block font-medium text-slate-600 mb-1">Job (ประเภทงาน / เลขที่ Job)</label>
 
-              <input type="text" id="photo_job" placeholder="ระบุเลขที่ Job..." class="w-full p-2 border rounded-lg text-sm bg-slate-50 focus:bg-white focus:border-purple-500">
+              <div class="space-y-1.5">
+
+                <select id="photo_job_type" onchange="onPhotoJobTypeChange()" class="w-full p-2 border rounded-lg text-sm bg-white focus:border-purple-500 focus:ring-2 focus:ring-purple-200 font-medium text-slate-800">
+
+                  <option value="">-- เลือกประเภทงาน (เว้นว่างได้) --</option>
+
+                  <option value="Start up Commissioning">1. Start up Commissioning</option>
+
+                  <option value="ถอดตรวจเช็ค">2. ถอดตรวจเช็ค (ระบุเลข Job ได้)</option>
+
+                  <option value="ประกอบซ่อม">3. ประกอบซ่อม (ระบุเลข Job ได้)</option>
+
+                  <option value="__other__">4. อื่นๆ (ระบุเอง)</option>
+
+                </select>
+
+                <input type="text" id="photo_job_extra" oninput="updatePhotoJobValue()" placeholder="ระบุเลข Job เช่น 215/69..." class="hidden w-full p-2 border border-purple-300 rounded-lg text-sm bg-purple-50/40 focus:bg-white focus:border-purple-500 font-medium">
+
+                <input type="hidden" id="photo_job" value="">
+
+              </div>
 
             </div>
 
@@ -4492,7 +4512,7 @@
 
 
 
-  <script src="app.js?v=20261221_v42_parts_auto_expand_clean_size"></script>
+  <script src="app.js?v=20261221_v43_photo_job_dropdown"></script>
 
 
 

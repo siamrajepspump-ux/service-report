@@ -886,20 +886,20 @@
                   </div>
                   <div class="grid grid-cols-4 gap-2 items-center">
                     <span class="font-medium text-slate-700">เวลาทำงาน</span>
-                    <input type="text" id="exp_work_start" class="bg-white border rounded px-2 py-1 text-center" placeholder="08:30">
-                    <input type="text" id="exp_work_end" class="bg-white border rounded px-2 py-1 text-center" placeholder="17:00">
+                    <input type="text" id="exp_work_start" oninput="calcExpTimeRow('exp_work')" onchange="calcExpTimeRow('exp_work')" class="bg-white border rounded px-2 py-1 text-center" placeholder="08:30">
+                    <input type="text" id="exp_work_end" oninput="calcExpTimeRow('exp_work')" onchange="calcExpTimeRow('exp_work')" class="bg-white border rounded px-2 py-1 text-center" placeholder="17:00">
                     <input type="text" id="exp_work_total" class="bg-white border rounded px-2 py-1 text-center font-bold" placeholder="8.5">
                   </div>
                   <div class="grid grid-cols-4 gap-2 items-center">
                     <span class="font-medium text-slate-700">เดินทางไป</span>
-                    <input type="text" id="exp_travel_to_start" class="bg-white border rounded px-2 py-1 text-center" placeholder="07:00">
-                    <input type="text" id="exp_travel_to_end" class="bg-white border rounded px-2 py-1 text-center" placeholder="08:30">
+                    <input type="text" id="exp_travel_to_start" oninput="calcExpTimeRow('exp_travel_to')" onchange="calcExpTimeRow('exp_travel_to')" class="bg-white border rounded px-2 py-1 text-center" placeholder="07:00">
+                    <input type="text" id="exp_travel_to_end" oninput="calcExpTimeRow('exp_travel_to')" onchange="calcExpTimeRow('exp_travel_to')" class="bg-white border rounded px-2 py-1 text-center" placeholder="08:30">
                     <input type="text" id="exp_travel_to_total" class="bg-white border rounded px-2 py-1 text-center font-bold" placeholder="1.5">
                   </div>
                   <div class="grid grid-cols-4 gap-2 items-center">
                     <span class="font-medium text-slate-700">เดินทางกลับ</span>
-                    <input type="text" id="exp_travel_back_start" class="bg-white border rounded px-2 py-1 text-center" placeholder="17:00">
-                    <input type="text" id="exp_travel_back_end" class="bg-white border rounded px-2 py-1 text-center" placeholder="18:30">
+                    <input type="text" id="exp_travel_back_start" oninput="calcExpTimeRow('exp_travel_back')" onchange="calcExpTimeRow('exp_travel_back')" class="bg-white border rounded px-2 py-1 text-center" placeholder="17:00">
+                    <input type="text" id="exp_travel_back_end" oninput="calcExpTimeRow('exp_travel_back')" onchange="calcExpTimeRow('exp_travel_back')" class="bg-white border rounded px-2 py-1 text-center" placeholder="18:30">
                     <input type="text" id="exp_travel_back_total" class="bg-white border rounded px-2 py-1 text-center font-bold" placeholder="1.5">
                   </div>
                 </div>
@@ -4492,7 +4492,7 @@
 
 
 
-  <script src="app.js?v=20261221_v40_paisan_manager"></script>
+  <script src="app.js?v=20261221_v41_auto_work_travel_hours"></script>
 
 
 

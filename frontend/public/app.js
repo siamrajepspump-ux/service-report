@@ -2737,6 +2737,13 @@ function loadInstanceDataIntoDom(inst) {
       const el = document.getElementById(k);
       if (el) el.value = d[k] || "";
     });
+    // Auto-calculate total hours if start & end are present but total is empty
+    ["exp_work", "exp_travel_to", "exp_travel_back"].forEach(prefix => {
+      const totEl = document.getElementById(`${prefix}_total`);
+      if (totEl && (!totEl.value || totEl.value.trim() === "-")) {
+        calcExpTimeRow(prefix);
+      }
+    });
 
     // Charge to
     [["exp_charge_sales", "exp_charge_sales_amt"], ["exp_charge_service", "exp_charge_service_amt"], ["exp_charge_company", "exp_charge_company_amt"]].forEach(([ck, ak]) => {
@@ -9327,6 +9334,51 @@ function syncDistance(sourceId, val) {
 function calcExpGas() {
   const distVal = document.getElementById("exp_gas_distance")?.value || document.getElementById("exp_distance")?.value || "";
   syncDistance("exp_gas_distance", distVal);
+}
+
+function parseExpTimeToMinutes(rawStr) {
+  if (!rawStr) return null;
+  let s = String(rawStr).trim().replace(/น\.?$/i, "").replace(/\s+/g, "");
+  if (!s || s === "-") return null;
+  let h = null, m = null;
+  // Formats: 08:30, 8:30, 08.30, 8.30
+  let match = s.match(/^(\d{1,2})[:.](\d{2})$/);
+  if (match) {
+    h = parseInt(match[1], 10);
+    m = parseInt(match[2], 10);
+  } else if (/^\d{3,4}$/.test(s)) {
+    // Formats: 0830, 830, 1700
+    h = parseInt(s.slice(0, -2), 10);
+    m = parseInt(s.slice(-2), 10);
+  } else if (/^\d{1,2}$/.test(s)) {
+    // Format: 8, 17
+    h = parseInt(s, 10);
+    m = 0;
+  } else {
+    return null;
+  }
+  if (isNaN(h) || isNaN(m) || h < 0 || h > 24 || m < 0 || m >= 60) return null;
+  if (h === 24 && m > 0) return null;
+  return h * 60 + m;
+}
+
+function calcExpTimeRow(prefix) {
+  const startEl = document.getElementById(`${prefix}_start`);
+  const endEl = document.getElementById(`${prefix}_end`);
+  const totEl = document.getElementById(`${prefix}_total`);
+  if (!startEl || !endEl || !totEl) return;
+
+  const startMin = parseExpTimeToMinutes(startEl.value);
+  const endMin = parseExpTimeToMinutes(endEl.value);
+  if (startMin === null || endMin === null) return;
+
+  let diffMin = endMin - startMin;
+  if (diffMin < 0) diffMin += 24 * 60; // Support overnight shifts (e.g. 22:00 -> 02:00)
+
+  const hours = diffMin / 60;
+  const formatted = Number(hours.toFixed(2)).toString();
+  totEl.value = formatted;
+  totEl.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
 // =============================================================================

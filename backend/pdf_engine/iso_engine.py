@@ -1751,6 +1751,31 @@ class IsoPdfEngine:
             self._insert_text(page, 406.0, 264.7, f"({gas_dist} กม.)", size=7.5, max_w=31)
 
         # 4. Box 3: Work Summary & Time (Rev.08 exact underscore centers: cx=228.9, 348.4, 497.4)
+        def _calc_hours_fallback(s_str: str, e_str: str) -> str:
+            import re
+            def _to_min(val: str):
+                t = val.strip().rstrip("น.").replace(" ", "")
+                m = re.match(r"^(\d{1,2})[:.](\d{2})$", t)
+                if m:
+                    h, mn = int(m.group(1)), int(m.group(2))
+                elif re.match(r"^\d{3,4}$", t):
+                    h, mn = int(t[:-2]), int(t[-2:])
+                elif re.match(r"^\d{1,2}$", t):
+                    h, mn = int(t), 0
+                else:
+                    return None
+                if h < 0 or h > 24 or mn < 0 or mn >= 60 or (h == 24 and mn > 0):
+                    return None
+                return h * 60 + mn
+            sm, em = _to_min(s_str), _to_min(e_str)
+            if sm is None or em is None:
+                return ""
+            diff = em - sm
+            if diff < 0:
+                diff += 24 * 60
+            hrs = round(diff / 60.0, 2)
+            return f"{hrs:g}"
+
         summary_rows = [
             ("exp_work_start", "exp_work_end", "exp_work_total", 358.2),
             ("exp_travel_to_start", "exp_travel_to_end", "exp_travel_to_total", 372.2),
@@ -1760,6 +1785,8 @@ class IsoPdfEngine:
             v_start = str(data.get(k_start) or "").strip()
             v_end = str(data.get(k_end) or "").strip()
             v_tot = str(data.get(k_tot) or "").strip()
+            if (not v_tot or v_tot == "-") and v_start and v_end:
+                v_tot = _calc_hours_fallback(v_start, v_end)
             self._insert_centered_text(page, 228.9, y_baseline, v_start if v_start else "-", size=9.5)
             self._insert_centered_text(page, 348.4, y_baseline, v_end if v_end else "-", size=9.5)
             self._insert_centered_text(page, 497.4, y_baseline, v_tot if v_tot else "-", size=9.5)

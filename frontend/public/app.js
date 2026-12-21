@@ -4566,7 +4566,7 @@ function renderPartsTable() {
 
       <td class="p-1"><input type="text" value="${p.description || ''}" placeholder="รายการที่เปลี่ยน/ซ่อม" onchange="updatePart(${idx}, 'description', this.value)" class="w-full p-1 border rounded text-xs"></td>
 
-      <td class="p-1"><input type="text" value="${p.size_model || p.part_no || ''}" placeholder="ขนาด/รุ่น" onchange="updatePart(${idx}, 'size_model', this.value)" class="w-full p-1 border rounded text-xs font-mono"></td>
+      <td class="p-1"><input type="text" value="${p.size_model || ''}" placeholder="เช่น ขนาดเพลา / เบอร์ Bearing" onchange="updatePart(${idx}, 'size_model', this.value)" class="w-full p-1 border rounded text-xs font-mono"></td>
 
       <td class="p-1 text-center"><input type="number" value="${p.qty || 1}" min="1" onchange="updatePart(${idx}, 'qty', this.value)" class="w-12 p-1 text-center border rounded text-xs font-mono"></td>
 
@@ -7832,6 +7832,8 @@ function addPartFromBom(bomIndex) {
     state.parts.push({
 
       part_no: partNo,
+
+      size_model: "",
 
       description: fullDesc,
 

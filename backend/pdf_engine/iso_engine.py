@@ -675,24 +675,116 @@ class IsoPdfEngine:
             raise FileNotFoundError("FM-EPS-25 template not found")
 
         parts = data.get("parts", [])
-        ROWS_PER_PAGE = 16
-
-        if len(parts) == 0:
-            total_pages = 1
-        else:
-            total_pages = (len(parts) + ROWS_PER_PAGE - 1) // ROWS_PER_PAGE
-
-        doc = pymupdf.open()
-        template_doc = pymupdf.open(template)
-        for _ in range(total_pages):
-            doc.insert_pdf(template_doc, from_page=0, to_page=0)
-        template_doc.close()
 
         def _clean(v: Any) -> str:
             if v is None:
                 return ""
             s = str(v).strip()
             return "" if s.lower() in ["nan", "none", "null", "undefined", "-"] else s
+
+        # Helper to wrap text strictly by measured pixel width at CONSTANT readable font size (no shrinking!)
+        def _wrap_px(text_val: str, max_w: float, size: float, bold: bool = False) -> List[str]:
+            txt = str(text_val or "").strip()
+            if not txt:
+                return []
+            if self.has_th_font:
+                fontfile = FONT_TH_B if bold else FONT_TH
+                f_obj = pymupdf.Font(fontfile=fontfile)
+            else:
+                f_obj = pymupdf.Font("helv")
+
+            lines: List[str] = []
+            for para in txt.split("\n"):
+                para = para.strip()
+                if not para:
+                    continue
+                words = para.split(" ")
+                cur = ""
+                for word in words:
+                    if not word:
+                        continue
+                    cand = f"{cur} {word}".strip() if cur else word
+                    if f_obj.text_length(cand, fontsize=size) <= max_w:
+                        cur = cand
+                    else:
+                        if cur:
+                            lines.append(cur)
+                            cur = ""
+                        # If a single word/Thai phrase exceeds max_w, split cleanly by character
+                        if f_obj.text_length(word, fontsize=size) <= max_w:
+                            cur = word
+                        else:
+                            chunk = ""
+                            for ch in word:
+                                if f_obj.text_length(chunk + ch, fontsize=size) <= max_w:
+                                    chunk += ch
+                                else:
+                                    if chunk:
+                                        lines.append(chunk)
+                                    chunk = ch
+                            cur = chunk
+                if cur:
+                    lines.append(cur)
+            return lines
+
+        # Dynamic row layout: keep font size constant (9.5pt) and expand row height automatically when text wraps
+        TABLE_TOP = 210.22
+        TABLE_BOTTOM = 490.64
+        TABLE_MAX_H = TABLE_BOTTOM - TABLE_TOP  # 280.42 pt
+        BASE_ROW_H = 17.526
+        LINE_STEP = 11.2
+        COL_XS = [50.36, 78.96, 223.74, 287.31, 315.91, 513.32, 541.92]
+
+        prepared_rows = []
+        for idx, p in enumerate(parts):
+            desc = _clean(p.get("description") or p.get("part_name") or p.get("part_no"))
+            # Leave ขนาดรุ่น blank unless explicitly entered (do NOT fall back to BOM part_no)
+            size_model = _clean(p.get("size_model") or p.get("size"))
+            qty = str(p.get("qty", "1")).strip() or "1"
+            cause_txt = _clean(p.get("cause") or p.get("symptom") or p.get("reason") or p.get("remark"))
+            nr_val = _clean(p.get("nr_status") or p.get("nr")).upper()
+            if nr_val not in ["N", "R", "N/R"]:
+                nr_val = "-"
+
+            desc_lines = _wrap_px(desc, max_w=138.0, size=9.5, bold=True) or ["-"]
+            size_lines = _wrap_px(size_model, max_w=56.0, size=9.0, bold=False) or ["-"]
+            cause_lines = _wrap_px(cause_txt, max_w=190.0, size=9.5, bold=False) or ["-"]
+
+            n_lines = max(1, len(desc_lines), len(size_lines), len(cause_lines))
+            row_h = BASE_ROW_H if n_lines == 1 else (BASE_ROW_H + (n_lines - 1) * LINE_STEP)
+            prepared_rows.append({
+                "item_no": str(idx + 1),
+                "desc_lines": desc_lines,
+                "size_lines": size_lines,
+                "qty": qty,
+                "cause_lines": cause_lines,
+                "nr_val": nr_val,
+                "n_lines": n_lines,
+                "row_h": row_h
+            })
+
+        # Paginate prepared rows cleanly by cumulative height so every row stays readable and inside the table frame
+        pages_rows: List[List[Dict[str, Any]]] = []
+        cur_page_rows: List[Dict[str, Any]] = []
+        cur_h = 0.0
+        for row in prepared_rows:
+            if cur_page_rows and (cur_h + row["row_h"] > TABLE_MAX_H + 0.5):
+                pages_rows.append(cur_page_rows)
+                cur_page_rows = [row]
+                cur_h = row["row_h"]
+            else:
+                cur_page_rows.append(row)
+                cur_h += row["row_h"]
+        if cur_page_rows or not pages_rows:
+            pages_rows.append(cur_page_rows)
+
+        total_pages = len(pages_rows)
+
+        doc = pymupdf.open()
+        template_doc = pymupdf.open(template)
+        for _ in range(total_pages):
+            doc.insert_pdf(template_doc, from_page=0, to_page=0)
+        template_doc.close()
 
         # Header fields (Rev.07: CUSTOMER, JOB No., PRODUCT, MODEL, Serial No.)
         req_no = _clean(data.get("request_no") or data.get("ticket_no"))
@@ -756,40 +848,72 @@ class IsoPdfEngine:
             self._insert_text(page, 290, 173.0, p_model or "-", size=10.5, bold=True, max_w=68)
             self._insert_text(page, 407, 173.0, p_serial or "-", size=10.5, bold=True, max_w=133)
 
-            # 2. Parts Table (16 rows/page; row height = 17.526 pt from y=210.22 to 490.64)
-            page_parts = parts[page_idx * ROWS_PER_PAGE : (page_idx + 1) * ROWS_PER_PAGE]
-            for i, p in enumerate(page_parts):
-                row_y = 210.22 + (i * 17.526) + 13.5
+            # 2. Parts Table — dynamically redrawn row heights with CONSTANT readable font size!
+            page_rows = pages_rows[page_idx]
+            has_multiline = any(r["n_lines"] > 1 for r in page_rows)
 
-                # Col 1: ลำดับ (50.36..78.96 -> cx=64.66)
-                item_no = str(page_idx * ROWS_PER_PAGE + i + 1)
-                self._insert_centered_text(page, 64.66, row_y, item_no, size=9.5, bold=True)
+            if has_multiline:
+                # Cover fixed 16-row grid interior with crisp white, then redraw exact column borders + expanded row lines
+                page.draw_rect(
+                    pymupdf.Rect(COL_XS[0] + 0.3, TABLE_TOP + 0.3, COL_XS[-1] - 0.3, TABLE_BOTTOM - 0.3),
+                    color=None,
+                    fill=(1, 1, 1)
+                )
+                for vx in COL_XS:
+                    page.draw_line(pymupdf.Point(vx, TABLE_TOP), pymupdf.Point(vx, TABLE_BOTTOM), color=(0, 0, 0), width=0.65)
+                page.draw_line(pymupdf.Point(COL_XS[0], TABLE_TOP), pymupdf.Point(COL_XS[-1], TABLE_TOP), color=(0, 0, 0), width=0.65)
+                page.draw_line(pymupdf.Point(COL_XS[0], TABLE_BOTTOM), pymupdf.Point(COL_XS[-1], TABLE_BOTTOM), color=(0, 0, 0), width=0.65)
 
-                # Col 2: รายการที่เปลี่ยน/ซ่อม (78.96..223.74)
-                desc = _clean(p.get("description") or p.get("part_name") or p.get("part_no"))
-                self._insert_text(page, 83.0, row_y, desc, size=9.5, bold=True, max_w=138)
+            y_cursor = TABLE_TOP
+            for r_idx, row in enumerate(page_rows):
+                rh = row["row_h"]
+                y_next = min(TABLE_BOTTOM, y_cursor + rh)
+                is_last_row = (r_idx == len(page_rows) - 1)
+                if has_multiline and is_last_row and (TABLE_BOTTOM - y_next) < 12.0:
+                    y_next = TABLE_BOTTOM
+                actual_rh = y_next - y_cursor
+                mid_y = y_cursor + (actual_rh / 2.0) + 3.2
 
-                # Col 3: ขนาดรุ่น (223.74..287.31 -> cx=255.52)
-                size_model = _clean(p.get("size_model") or p.get("part_no") or p.get("size"))
-                if size_model:
-                    self._insert_centered_text(page, 255.52, row_y, size_model, size=9.0)
-                else:
-                    self._insert_centered_text(page, 255.52, row_y, "-", size=9.0)
+                # Col 1: ลำดับ (centered vertically)
+                self._insert_centered_text(page, 64.66, mid_y, row["item_no"], size=9.5, bold=True)
 
-                # Col 4: จำนวน (287.31..315.91 -> cx=301.61)
-                qty = str(p.get("qty", "1")).strip() or "1"
-                self._insert_centered_text(page, 301.61, row_y, qty, size=9.5, bold=True)
+                # Col 2: รายการที่เปลี่ยน/ซ่อม (constant 9.5pt, multi-line wrapped)
+                d_lines = row["desc_lines"]
+                d_start_y = y_cursor + (actual_rh - (len(d_lines) - 1) * LINE_STEP) / 2.0 + 3.2
+                for li, ltxt in enumerate(d_lines):
+                    self._insert_text(page, 82.5, d_start_y + li * LINE_STEP, ltxt, size=9.5, bold=True)
 
-                # Col 5: สาเหตุ/อาการ (315.91..513.32)
-                cause_txt = _clean(p.get("cause") or p.get("symptom") or p.get("reason") or p.get("remark"))
-                self._insert_text(page, 319.5, row_y, cause_txt or "-", size=9.5, max_w=190)
+                # Col 3: ขนาดรุ่น (constant 9.0pt, centered)
+                s_lines = row["size_lines"]
+                s_start_y = y_cursor + (actual_rh - (len(s_lines) - 1) * LINE_STEP) / 2.0 + 3.0
+                for li, ltxt in enumerate(s_lines):
+                    self._insert_centered_text(page, 255.52, s_start_y + li * LINE_STEP, ltxt, size=9.0)
 
-                # Col 6: N / R (513.32..541.92 -> cx=527.62)
-                nr_val = _clean(p.get("nr_status") or p.get("nr")).upper()
-                if nr_val in ["N", "R", "N/R"]:
-                    self._insert_centered_text(page, 527.62, row_y, nr_val, size=9.5, bold=True)
-                else:
-                    self._insert_centered_text(page, 527.62, row_y, "-", size=9.0)
+                # Col 4: จำนวน (centered vertically)
+                self._insert_centered_text(page, 301.61, mid_y, row["qty"], size=9.5, bold=True)
+
+                # Col 5: สาเหตุ/อาการ (constant 9.5pt, multi-line wrapped)
+                c_lines = row["cause_lines"]
+                c_start_y = y_cursor + (actual_rh - (len(c_lines) - 1) * LINE_STEP) / 2.0 + 3.2
+                for li, ltxt in enumerate(c_lines):
+                    self._insert_text(page, 319.5, c_start_y + li * LINE_STEP, ltxt, size=9.5)
+
+                # Col 6: N / R (centered vertically)
+                self._insert_centered_text(page, 527.62, mid_y, row["nr_val"], size=9.5 if row["nr_val"] != "-" else 9.0, bold=(row["nr_val"] != "-"))
+
+                y_cursor = y_next
+                if has_multiline and y_cursor < TABLE_BOTTOM - 0.5:
+                    page.draw_line(pymupdf.Point(COL_XS[0], y_cursor), pymupdf.Point(COL_XS[-1], y_cursor), color=(0, 0, 0), width=0.55)
+
+            # Fill remaining vertical height with clean blank rows down to TABLE_BOTTOM
+            if has_multiline:
+                remaining_h = TABLE_BOTTOM - y_cursor
+                if remaining_h > 14.0:
+                    n_empty = max(1, int(round(remaining_h / BASE_ROW_H)))
+                    step_empty = remaining_h / n_empty
+                    for ei in range(1, n_empty):
+                        ey = y_cursor + ei * step_empty
+                        page.draw_line(pymupdf.Point(COL_XS[0], ey), pymupdf.Point(COL_XS[-1], ey), color=(0, 0, 0), width=0.55)
 
             # 3. Bottom Two Report Boxes (4 lines each: y=539.5, 557.0, 574.5, 592.0)
             rep_ys = [539.5, 557.0, 574.5, 592.0]

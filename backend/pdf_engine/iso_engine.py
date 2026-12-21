@@ -242,39 +242,39 @@ class IsoPdfEngine:
             s = str(v).strip()
             return "-" if (not s or s.lower() in ["nan", "none", "null", "undefined"]) else s
 
-        # 1. Top Header (Rev.06 underlines: y=123.20, Request No x=356.8..418.0, Date x=482.0..547.5)
-        self._insert_text(page, 360, 121.5, data.get("request_no", ""), size=11.5, bold=True, max_w=56)
-        self._insert_text(page, 485, 121.5, self._format_date_dmy(data.get("date", "")), size=11.0, bold=True, max_w=60)
+        # 1. Top Header (Rev.06 updated underlines: y=121.56, Request No x=356.8..417.9, Date x=481.5..546.7)
+        self._insert_text(page, 360, 119.8, data.get("request_no", ""), size=11.5, bold=True, max_w=56)
+        self._insert_text(page, 485, 119.8, self._format_date_dmy(data.get("date", "")), size=11.0, bold=True, max_w=60)
 
-        # 2. General & Equipment Metadata (4 rows, Rev.06 exact underline coordinates)
+        # 2. General & Equipment Metadata (4 rows, updated Rev.06 exact underline coordinates)
         cust = _d(data.get("customer"))
         plant = _d(data.get("plant"))
         contact_person = _d(data.get("contact_person") or data.get("sr_contact_person"))
         contact_no = _d(data.get("contact_no") or data.get("sr_contact_no"))
-        self._insert_text(page, 86, 165.5, cust, size=10.0, bold=True, max_w=82)
-        self._insert_text(page, 209, 165.5, plant, size=10.5, bold=True, max_w=54)
-        self._insert_text(page, 321, 165.5, contact_person, size=10.5, bold=True, max_w=87)
-        self._insert_text(page, 449, 165.5, contact_no, size=10.5, bold=True, max_w=88)
+        self._insert_text(page, 88, 162.5, cust, size=10.0, bold=True, max_w=75)
+        self._insert_text(page, 209, 162.5, plant, size=10.5, bold=True, max_w=54)
+        self._insert_text(page, 321, 162.5, contact_person, size=10.5, bold=True, max_w=87)
+        self._insert_text(page, 448, 162.5, contact_no, size=10.5, bold=True, max_w=88)
 
-        # Row 2: Pump brand | Model | Serial no. | Pump code (y=183.36 -> baseline 181.5)
-        self._insert_text(page, 104, 181.5, _d(data.get("pump_brand")), size=10.5, bold=True, max_w=61)
-        self._insert_text(page, 209, 181.5, _d(data.get("pump_model")), size=10.5, bold=True, max_w=53)
-        self._insert_text(page, 317, 181.5, _d(data.get("serial_no")), size=10.5, bold=True, max_w=96)
-        self._insert_text(page, 471, 181.5, _d(data.get("pump_code")), size=10.5, bold=True, max_w=69)
+        # Row 2: Pump brand | Model | Serial no. | Pump code (y=180.0 -> baseline 178.2)
+        self._insert_text(page, 104, 178.2, _d(data.get("pump_brand")), size=10.5, bold=True, max_w=61)
+        self._insert_text(page, 209, 178.2, _d(data.get("pump_model")), size=10.5, bold=True, max_w=53)
+        self._insert_text(page, 316, 178.2, _d(data.get("serial_no")), size=10.5, bold=True, max_w=96)
+        self._insert_text(page, 470, 178.2, _d(data.get("pump_code")), size=10.5, bold=True, max_w=69)
 
-        # Row 3: Motor brand | KW | RPM | Max. amp (y=198.54 -> baseline 196.8)
-        self._insert_text(page, 104, 196.8, _d(data.get("motor_brand")), size=10.5, bold=True, max_w=60)
-        self._insert_text(page, 209, 196.8, _d(data.get("motor_kw")), size=10.5, bold=True, max_w=55)
-        self._insert_text(page, 309, 196.8, _d(data.get("motor_rpm")), size=10.5, bold=True, max_w=93)
-        self._insert_text(page, 471, 196.8, _d(data.get("motor_max_amp")), size=10.5, bold=True, max_w=70)
+        # Row 3: Motor brand | KW | RPM | Max. amp (y=194.76 -> baseline 193.0)
+        self._insert_text(page, 104, 193.0, _d(data.get("motor_brand")), size=10.5, bold=True, max_w=60)
+        self._insert_text(page, 209, 193.0, _d(data.get("motor_kw")), size=10.5, bold=True, max_w=55)
+        self._insert_text(page, 308, 193.0, _d(data.get("motor_rpm")), size=10.5, bold=True, max_w=93)
+        self._insert_text(page, 470, 193.0, _d(data.get("motor_max_amp")), size=10.5, bold=True, max_w=70)
 
-        # Row 4: Gear | Ratio | Model | Serial no. (y=212.78 -> baseline 211.0)
-        self._insert_text(page, 80, 211.0, _d(data.get("gear_brand") or data.get("gear")), size=10.5, bold=True, max_w=52)
-        self._insert_text(page, 209, 211.0, _d(data.get("gear_ratio")), size=10.5, bold=True, max_w=52)
-        self._insert_text(page, 308, 211.0, _d(data.get("gear_model")), size=10.5, bold=True, max_w=94)
-        self._insert_text(page, 472, 211.0, _d(data.get("gear_serial")), size=10.5, bold=True, max_w=71)
+        # Row 4: Gear | Ratio | Model | Serial no. (y=208.67 -> baseline 207.0)
+        self._insert_text(page, 80, 207.0, _d(data.get("gear_brand") or data.get("gear")), size=10.5, bold=True, max_w=52)
+        self._insert_text(page, 209, 207.0, _d(data.get("gear_ratio")), size=10.5, bold=True, max_w=52)
+        self._insert_text(page, 307, 207.0, _d(data.get("gear_model")), size=10.5, bold=True, max_w=94)
+        self._insert_text(page, 471, 207.0, _d(data.get("gear_serial")), size=10.5, bold=True, max_w=71)
 
-        # 3. Service Subject Checkboxes (Rev.06 exact rect centers)
+        # 3. Service Subject Checkboxes (updated Rev.06 exact rect centers)
         subj = str(data.get("service_subject", "")).lower()
         cr_subjs = data.get("cr_subjects")
         if isinstance(cr_subjs, list) and len(cr_subjs) > 0:
@@ -286,23 +286,23 @@ class IsoPdfEngine:
         is_pm = "pm" in subj or any("pm" in s for s in subjs_list)
 
         if is_start:
-            self._insert_tick(page, 198.5, 226.0)
+            self._insert_tick(page, 198.7, 221.6)
         else:
-            self._insert_dash(page, 198.5, 226.0)
+            self._insert_dash(page, 198.7, 221.6)
 
         if is_align:
-            self._insert_tick(page, 343.5, 226.0)
+            self._insert_tick(page, 343.1, 221.6)
         else:
-            self._insert_dash(page, 343.5, 226.0)
+            self._insert_dash(page, 343.1, 221.6)
 
         if is_pm:
-            self._insert_tick(page, 437.8, 227.8)
+            self._insert_tick(page, 436.8, 223.4)
         else:
-            self._insert_dash(page, 437.8, 227.8)
+            self._insert_dash(page, 436.8, 223.4)
 
-        # 4. Visual Check Items (8 rows, Rev.06 exact column & row centers)
-        vis_ticks_x = {"normal": 280.2, "adjusted": 310.8, "service": 341.45}
-        y_centers = [279.0, 291.4, 303.8, 316.2, 328.6, 341.1, 353.5, 365.9]
+        # 4. Visual Check Items (8 rows, updated Rev.06 exact column & row centers)
+        vis_ticks_x = {"normal": 280.25, "adjusted": 310.74, "service": 341.23}
+        y_centers = [273.8, 285.9, 298.1, 310.2, 322.3, 334.4, 346.5, 358.7]
         checklist = data.get("visual_checklist", [])
         for i, cy in enumerate(y_centers):
             y_txt = cy + 3.0
@@ -314,62 +314,62 @@ class IsoPdfEngine:
                 for sx in vis_ticks_x.values():
                     self._insert_centered_text(page, sx, y_txt, "-", size=8.5)
 
-            # Remark column (x=356.76..448.61, cx=402.7)
+            # Remark column (x=356.47..447.94, cx=402.2)
             rem_val = _d(item_data.get("remark"))
             if rem_val == "-":
-                self._insert_centered_text(page, 402.7, y_txt, "-", size=8.5)
+                self._insert_centered_text(page, 402.2, y_txt, "-", size=8.5)
             else:
-                self._insert_text(page, 360, y_txt, rem_val, size=9.5, bold=True, max_w=86)
+                self._insert_text(page, 359, y_txt, rem_val, size=9.5, bold=True, max_w=86)
 
-            # Note column (x=448.61..547.45, cx=498.0)
+            # Note column (x=447.94..546.24, cx=497.1)
             note_val = _d(item_data.get("note"))
             if note_val == "-":
-                self._insert_centered_text(page, 498.0, y_txt, "-", size=8.5)
+                self._insert_centered_text(page, 497.1, y_txt, "-", size=8.5)
             else:
-                self._insert_text(page, 451, y_txt, note_val, size=9.5, bold=True, max_w=94)
+                self._insert_text(page, 450, y_txt, note_val, size=9.5, bold=True, max_w=93)
 
-        # 5. Alignment Check & Reset (Rev.06: Parallel, Angular, DBSE)
+        # 5. Alignment Check & Reset (updated Rev.06: Parallel, Angular, DBSE)
         al = data.get("alignment", {})
         if not isinstance(al, dict): al = {}
-        al_cols_cx = [89.3, 120.5, 153.2, 185.4]  # 0, 90, 180, 270
+        al_cols_cx = [90.1, 121.2, 153.8, 185.8]  # 0, 90, 180, 270
 
-        # Check: Parallel (y=508.2), Angular (y=520.5), DBSE (y=533.6)
+        # Check: Parallel (y=509.0), Angular (y=522.0), DBSE (y=534.8)
         c_rad = al.get("check_radial", {})
         if not isinstance(c_rad, dict): c_rad = {}
         c_x = al.get("check_x", {})
         if not isinstance(c_x, dict): c_x = {}
         for idx, deg in enumerate(["0", "90", "180", "270"]):
-            self._insert_centered_text(page, al_cols_cx[idx], 508.2, _d(c_rad.get(deg)), size=9.5, bold=True)
-            self._insert_centered_text(page, al_cols_cx[idx], 520.5, _d(c_x.get(deg)), size=9.5, bold=True)
-        self._insert_centered_text(page, 169.1, 533.6, _d(al.get("check_dbse")), size=9.5, bold=True)
+            self._insert_centered_text(page, al_cols_cx[idx], 509.0, _d(c_rad.get(deg)), size=9.5, bold=True)
+            self._insert_centered_text(page, al_cols_cx[idx], 522.0, _d(c_x.get(deg)), size=9.5, bold=True)
+        self._insert_centered_text(page, 138.7, 534.8, _d(al.get("check_dbse")), size=9.5, bold=True)
 
-        # Reset: Parallel (y=573.0), Angular (y=586.0), DBSE (y=599.0)
+        # Reset: Parallel (y=573.3), Angular (y=586.2), DBSE (y=599.0)
         r_rad = al.get("reset_radial", {})
         if not isinstance(r_rad, dict): r_rad = {}
         r_x = al.get("reset_x", {})
         if not isinstance(r_x, dict): r_x = {}
         for idx, deg in enumerate(["0", "90", "180", "270"]):
-            self._insert_centered_text(page, al_cols_cx[idx], 573.0, _d(r_rad.get(deg)), size=9.5, bold=True)
-            self._insert_centered_text(page, al_cols_cx[idx], 586.0, _d(r_x.get(deg)), size=9.5, bold=True)
-        self._insert_centered_text(page, 169.1, 599.0, _d(al.get("reset_dbse")), size=9.5, bold=True)
+            self._insert_centered_text(page, al_cols_cx[idx], 573.3, _d(r_rad.get(deg)), size=9.5, bold=True)
+            self._insert_centered_text(page, al_cols_cx[idx], 586.2, _d(r_x.get(deg)), size=9.5, bold=True)
+        self._insert_centered_text(page, 138.7, 599.0, _d(al.get("reset_dbse")), size=9.5, bold=True)
 
         dial_sv = _d(al.get("sv_gauge"))
-        self._insert_text(page, 164.0, 613.5, dial_sv, size=9.0, bold=True, max_w=36)
+        self._insert_text(page, 164.0, 612.2, dial_sv, size=9.0, bold=True, max_w=36)
 
-        # Alignment Note lines (4 lines: y=628.86, 641.95, 655.05, 668.14)
+        # Alignment Note lines (4 lines: y=627.94, 640.78, 653.62, 666.46)
         al_note = str(al.get("note", "")).strip()
         if al_note and al_note.lower() not in ["-", "nan", "none"]:
             note_lines = al_note.split("\n")
             for l_idx, line_txt in enumerate(note_lines[:4]):
-                self._insert_text(page, 67 if l_idx == 0 else 51, 626.8 + (l_idx * 13.1), line_txt, size=8.5, max_w=133 if l_idx == 0 else 148)
+                self._insert_text(page, 68 if l_idx == 0 else 52, 625.8 + (l_idx * 12.84), line_txt, size=8.5, max_w=132 if l_idx == 0 else 148)
         else:
-            self._insert_text(page, 67, 626.8, "-", size=8.5)
+            self._insert_text(page, 68, 625.8, "-", size=8.5)
 
-        # 6. Vibration & Bearing Temp Table (Rev.06 exact column centers)
+        # 6. Vibration & Bearing Temp Table (updated Rev.06 exact column centers)
         vib = data.get("vibration", {})
         if not isinstance(vib, dict): vib = {}
-        vib_cols_cx = [280.2, 310.8, 341.45, 372.07, 402.68, 433.30, 473.74, 523.15]  # DE H,V,A, NDE H,V,A, Temp DE, NDE
-        machine_y = {"pump": 560.0, "motor": 573.0, "gear": 586.0}
+        vib_cols_cx = [280.25, 310.74, 341.23, 371.71, 402.19, 432.69, 472.76, 521.92]  # DE H,V,A, NDE H,V,A, Temp DE, NDE
+        machine_y = {"pump": 560.3, "motor": 573.2, "gear": 586.1}
         for m_key, y_val in machine_y.items():
             m_data = vib.get(m_key, {})
             if not isinstance(m_data, dict): m_data = {}
@@ -385,37 +385,37 @@ class IsoPdfEngine:
         therm_sv = _d(vib.get("thermometer_sv"))
         if meter_sv != "-" or therm_sv != "-":
             if meter_sv != "-":
-                page.add_redact_annot(pymupdf.Rect(415.0, 513.0, 434.0, 523.5), fill=(1, 1, 1))
+                page.add_redact_annot(pymupdf.Rect(416.5, 512.5, 430.5, 522.5), fill=(1, 1, 1))
             if therm_sv != "-":
-                page.add_redact_annot(pymupdf.Rect(528.0, 521.0, 544.5, 531.0), fill=(1, 1, 1))
+                page.add_redact_annot(pymupdf.Rect(529.8, 525.0, 543.5, 534.0), fill=(1, 1, 1))
             page.apply_redactions()
             if meter_sv != "-":
-                self._insert_text(page, 415.5, 521.0, meter_sv, size=8.0, bold=True, max_w=31)
+                self._insert_text(page, 417.5, 520.2, meter_sv, size=8.0, bold=True, max_w=29)
             if therm_sv != "-":
-                self._insert_text(page, 528.5, 528.8, therm_sv, size=7.2, bold=True, max_w=18)
+                self._insert_text(page, 530.5, 532.0, therm_sv, size=7.2, bold=True, max_w=16)
 
-        # 7. Operation Condition (Rev.06 exact cell centers, right of U/V/W labels)
+        # 7. Operation Condition (updated Rev.06 exact cell centers, right of U/V/W labels)
         op = data.get("operation", {})
         if not isinstance(op, dict): op = {}
-        op_cx = [408.0, 438.5, 471.0]  # U, V, W
+        op_cx = [407.5, 438.0, 470.0]  # U, V, W
         # Insulation
-        self._insert_centered_text(page, op_cx[0], 625.5, _d(op.get("ins_u")), size=9.5, bold=True)
-        self._insert_centered_text(page, op_cx[1], 625.5, _d(op.get("ins_v")), size=9.5, bold=True)
-        self._insert_centered_text(page, op_cx[2], 625.5, _d(op.get("ins_w")), size=9.5, bold=True)
+        self._insert_centered_text(page, op_cx[0], 624.5, _d(op.get("ins_u")), size=9.5, bold=True)
+        self._insert_centered_text(page, op_cx[1], 624.5, _d(op.get("ins_v")), size=9.5, bold=True)
+        self._insert_centered_text(page, op_cx[2], 624.5, _d(op.get("ins_w")), size=9.5, bold=True)
         # Current
-        self._insert_centered_text(page, op_cx[0], 638.5, _d(op.get("cur_u")), size=9.5, bold=True)
-        self._insert_centered_text(page, op_cx[1], 638.5, _d(op.get("cur_v")), size=9.5, bold=True)
-        self._insert_centered_text(page, op_cx[2], 638.5, _d(op.get("cur_w")), size=9.5, bold=True)
+        self._insert_centered_text(page, op_cx[0], 637.4, _d(op.get("cur_u")), size=9.5, bold=True)
+        self._insert_centered_text(page, op_cx[1], 637.4, _d(op.get("cur_v")), size=9.5, bold=True)
+        self._insert_centered_text(page, op_cx[2], 637.4, _d(op.get("cur_w")), size=9.5, bold=True)
         # Voltage
-        self._insert_centered_text(page, op_cx[0], 651.5, _d(op.get("vol_uv")), size=9.5, bold=True)
-        self._insert_centered_text(page, op_cx[1], 651.5, _d(op.get("vol_uw")), size=9.5, bold=True)
-        self._insert_centered_text(page, op_cx[2], 651.5, _d(op.get("vol_vw")), size=9.5, bold=True)
-        # Speed (merged x=387.37..481.99 -> cx=434.7)
-        self._insert_centered_text(page, 434.7, 664.5, _d(op.get("speed")), size=9.5, bold=True)
+        self._insert_centered_text(page, op_cx[0], 650.2, _d(op.get("vol_uv")), size=9.5, bold=True)
+        self._insert_centered_text(page, op_cx[1], 650.2, _d(op.get("vol_uw")), size=9.5, bold=True)
+        self._insert_centered_text(page, op_cx[2], 650.2, _d(op.get("vol_vw")), size=9.5, bold=True)
+        # Speed (merged x=386.95..481.18 -> cx=434.1)
+        self._insert_centered_text(page, 434.1, 663.1, _d(op.get("speed")), size=9.5, bold=True)
 
-        # 8. Recommendation (4 lines: y=705.27, 719.07, 732.87, 744.57)
+        # 8. Recommendation (4 lines: y=704.50, 718.06, 731.62, 743.02)
         rec_txt = str(data.get("recommendation", "")).strip()
-        rec_ys = [703.2, 717.0, 730.8, 742.6]
+        rec_ys = [702.5, 716.0, 729.6, 741.0]
         if rec_txt and rec_txt.lower() not in ["-", "nan", "none"]:
             rec_lines = self._wrap_text(rec_txt, width=80)
             for r_idx, r_line in enumerate(rec_lines[:4]):
@@ -423,28 +423,28 @@ class IsoPdfEngine:
         else:
             self._insert_text(page, 52, rec_ys[0], "-", size=9.5)
 
-        # 9. Signatures & Serviced Time (Rev.06: Row 1 y=758.4..772.8, Row 2 y=772.8..787.3)
+        # 9. Signatures & Serviced Time (updated Rev.06: Row 1 y=756.2..770.8, Row 2 y=770.8..784.4)
         tech_sig = data.get("sign_tech") or data.get("signature_tech") or data.get("sig_technician")
         if tech_sig:
-            self._insert_signature(page, (110, 759, 198, 772), tech_sig)
+            self._insert_signature(page, (110, 757, 198, 770), tech_sig)
         else:
-            self._insert_centered_text(page, 153.9, 768.5, data.get("serviced_by", ""), size=10.5, bold=True)
+            self._insert_centered_text(page, 154.3, 766.5, data.get("serviced_by", ""), size=10.5, bold=True)
 
-        self._insert_centered_text(page, 153.9, 783.0, self._format_date_dmy(data.get("serviced_date", data.get("date", "-"))), size=10.0, bold=True)
+        self._insert_centered_text(page, 154.3, 780.5, self._format_date_dmy(data.get("serviced_date", data.get("date", "-"))), size=10.0, bold=True)
 
-        # Serviced Time: Start & Finished (x=264.9..387.4)
-        self._insert_text(page, 300, 768.5, data.get("time_start", "-"), size=10.0, bold=True, max_w=84)
-        self._insert_text(page, 300, 783.0, data.get("time_finished", "-"), size=10.0, bold=True, max_w=84)
+        # Serviced Time: Start & Finished (x=265.0..386.5)
+        self._insert_text(page, 300, 766.5, data.get("time_start", "-"), size=10.0, bold=True, max_w=84)
+        self._insert_text(page, 300, 780.5, data.get("time_finished", "-"), size=10.0, bold=True, max_w=84)
 
-        # Customer Box (x=448.6..551.2 -> cx=499.9)
+        # Customer Box (x=447.9..549.5 -> cx=498.7)
         cust_name_val = str(data.get("customer_signer_name") or data.get("cust_name") or data.get("custSignerName") or data.get("contact_person") or data.get("sr_contact_person") or "").strip()
         if cust_name_val in ["-", "nan", "none", "None"]: cust_name_val = ""
 
         cust_sig = data.get("sign_customer") or data.get("signature_customer") or data.get("sig_customer")
         if cust_sig:
-            self._insert_signature(page, (452, 759, 548, 772), cust_sig)
+            self._insert_signature(page, (452, 757, 548, 770), cust_sig)
         elif cust_name_val:
-            self._insert_centered_text(page, 499.9, 768.5, cust_name_val, size=10.5, bold=True)
+            self._insert_centered_text(page, 498.7, 766.5, cust_name_val, size=10.5, bold=True)
 
         cust_dt = data.get("customer_sign_datetime")
         if not cust_dt:
@@ -457,7 +457,7 @@ class IsoPdfEngine:
                 parts[0] = self._format_date_dmy(parts[0])
                 cust_dt = " ".join(parts)
         if cust_dt and cust_dt != "-":
-            self._insert_centered_text(page, 499.9, 783.0, cust_dt, size=9.5, bold=True)
+            self._insert_centered_text(page, 498.7, 780.5, cust_dt, size=9.5, bold=True)
 
         out_dir = os.path.dirname(output_path)
         if out_dir:

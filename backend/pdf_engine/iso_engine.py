@@ -19,6 +19,12 @@ import textwrap
 from typing import Dict, Any, List, Optional, Tuple
 import pymupdf
 from PIL import Image
+try:
+    from pythainlp.tokenize import word_tokenize as _thai_word_tokenize
+    HAS_PYTHAINLP = True
+except Exception:
+    _thai_word_tokenize = None
+    HAS_PYTHAINLP = False
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DATA_DIR = os.path.join(BASE_DIR, "data")
@@ -172,21 +178,135 @@ class IsoPdfEngine:
         except Exception as e:
             print(f"[IsoPdfEngine] Error inserting signature: {e}")
 
+    def _get_measure_font(self, bold: bool = False):
+        attr = "_cached_font_b" if bold else "_cached_font_r"
+        f_obj = getattr(self, attr, None)
+        if f_obj is None:
+            if self.has_th_font:
+                f_obj = pymupdf.Font(fontfile=(FONT_TH_B if bold else FONT_TH))
+            else:
+                f_obj = pymupdf.Font("helv")
+            setattr(self, attr, f_obj)
+        return f_obj
+
+    def _thai_clusters(self, s: str) -> List[str]:
+        THAI_COMBINING = set(
+            "\u0e31\u0e34\u0e35\u0e36\u0e37\u0e38\u0e39\u0e3a"
+            "\u0e47\u0e48\u0e49\u0e4a\u0e4b\u0e4c\u0e4d\u0e4e"
+        )
+        out: List[str] = []
+        for ch in s:
+            if ch in THAI_COMBINING and out:
+                out[-1] += ch
+            else:
+                out.append(ch)
+        return out
+
+    def _tokenize_thai_words(self, text: str) -> List[str]:
+        """Tokenize Thai/English mixed text cleanly at real Thai dictionary word boundaries."""
+        if not text:
+            return []
+        if HAS_PYTHAINLP and _thai_word_tokenize is not None:
+            try:
+                raw_tokens = _thai_word_tokenize(text, engine="newmm", keep_whitespace=True)
+            except Exception:
+                raw_tokens = [text]
+        else:
+            import re
+            raw_tokens = re.findall(r"\s+|\S+", text)
+
+        # Merge punctuation cleanly so closing punctuation never starts a new line and opening never strands at end
+        closing_punct = set(".,:;!?)]}%\"'")
+        opening_punct = set("([{")
+        merged: List[str] = []
+        i = 0
+        while i < len(raw_tokens):
+            tok = raw_tokens[i]
+            if not tok:
+                i += 1
+                continue
+            if tok.strip() and all(c in closing_punct for c in tok.strip()) and merged and not merged[-1].isspace():
+                merged[-1] += tok
+            elif tok.strip() and all(c in opening_punct for c in tok.strip()) and i + 1 < len(raw_tokens) and not raw_tokens[i + 1].isspace():
+                merged.append(tok + raw_tokens[i + 1])
+                i += 1
+            else:
+                merged.append(tok)
+            i += 1
+        return merged
+
+    def _wrap_text_px(self, text: Any, max_w: float, size: float = 10.0, bold: bool = False, first_max_w: Optional[float] = None) -> List[str]:
+        """Wrap Thai/English text strictly by measured pixel width at real word boundaries (never splits Thai words mid-word)."""
+        txt = str(text or "").strip()
+        if not txt:
+            return []
+        f_obj = self._get_measure_font(bold=bold)
+        w0 = first_max_w if (first_max_w is not None and first_max_w > 0) else max_w
+
+        lines: List[str] = []
+        for para in txt.split("\n"):
+            p_clean = para.strip()
+            if not p_clean:
+                continue
+            tokens = self._tokenize_thai_words(p_clean)
+            cur = ""
+            for tok in tokens:
+                limit = w0 if len(lines) == 0 else max_w
+                # Ignore leading whitespace at start of a new line
+                if not cur and tok.isspace():
+                    continue
+                cand = cur + tok
+                if f_obj.text_length(cand.rstrip(), fontsize=size) <= limit:
+                    cur = cand
+                else:
+                    if cur.strip():
+                        lines.append(cur.strip())
+                        cur = ""
+                    tok_clean = tok.lstrip()
+                    if not tok_clean:
+                        continue
+                    limit = w0 if len(lines) == 0 else max_w
+                    if f_obj.text_length(tok_clean.rstrip(), fontsize=size) <= limit:
+                        cur = tok_clean
+                    else:
+                        # Single unbroken token (e.g. very long code/URL) wider than column -> split by safe grapheme clusters
+                        chunk = ""
+                        for cl in self._thai_clusters(tok_clean):
+                            limit = w0 if len(lines) == 0 else max_w
+                            if f_obj.text_length(chunk + cl, fontsize=size) <= limit:
+                                chunk += cl
+                            else:
+                                if chunk.strip():
+                                    lines.append(chunk.strip())
+                                chunk = cl
+                        cur = chunk
+            if cur.strip():
+                lines.append(cur.strip())
+        return lines
+
     def _wrap_text(self, text: str, width: int = 65) -> List[str]:
-        """Wrap text into lines without breaking individual words or tokens"""
+        """Wrap text into lines by character width using real Thai word boundaries."""
         if not text:
             return []
         paragraphs = str(text).split("\n")
-        lines = []
+        lines: List[str] = []
         for p in paragraphs:
             p_clean = p.strip()
             if not p_clean:
                 continue
-            wrapped = textwrap.wrap(p_clean, width=width, break_long_words=False, break_on_hyphens=False)
-            if wrapped:
-                lines.extend(wrapped)
-            else:
-                lines.append(p_clean)
+            tokens = self._tokenize_thai_words(p_clean)
+            cur = ""
+            for tok in tokens:
+                if not cur and tok.isspace():
+                    continue
+                if len((cur + tok).rstrip()) <= width:
+                    cur += tok
+                else:
+                    if cur.strip():
+                        lines.append(cur.strip())
+                    cur = tok.lstrip()
+            if cur.strip():
+                lines.append(cur.strip())
         return lines
 
     def _parse_date_dmy_parts(self, val: Any) -> tuple:
@@ -359,7 +479,7 @@ class IsoPdfEngine:
         # Alignment Note lines (4 lines: y=627.94, 640.78, 653.62, 666.46)
         al_note = str(al.get("note", "")).strip()
         if al_note and al_note.lower() not in ["-", "nan", "none"]:
-            note_lines = al_note.split("\n")
+            note_lines = self._wrap_text_px(al_note, max_w=146.0, size=8.5, bold=False, first_max_w=130.0)
             for l_idx, line_txt in enumerate(note_lines[:4]):
                 self._insert_text(page, 68 if l_idx == 0 else 52, 625.8 + (l_idx * 12.84), line_txt, size=8.5, max_w=132 if l_idx == 0 else 148)
         else:
@@ -417,7 +537,7 @@ class IsoPdfEngine:
         rec_txt = str(data.get("recommendation", "")).strip()
         rec_ys = [702.5, 716.0, 729.6, 741.0]
         if rec_txt and rec_txt.lower() not in ["-", "nan", "none"]:
-            rec_lines = self._wrap_text(rec_txt, width=80)
+            rec_lines = self._wrap_text_px(rec_txt, max_w=490.0, size=10.5, bold=True)
             for r_idx, r_line in enumerate(rec_lines[:4]):
                 self._insert_text(page, 52, rec_ys[r_idx], r_line, size=10.5, bold=True, max_w=492)
         else:
@@ -554,21 +674,21 @@ class IsoPdfEngine:
         self._insert_text(page, 170, 278.9, _dash(prob_coupling), size=10.5, bold=True, max_w=402)
         self._insert_text(page, 170, 295.5, _dash(prob_etc), size=10.5, bold=True, max_w=402)
 
-        # Cause & Investigation (Rev.05: 7 full-width lines, no Ref box)
+        # Cause & Investigation (Rev.05: 7 full-width lines, Thai word-boundary wrapped)
         cause_text = data.get("cause", "")
         cause_y = [312.5, 329.2, 345.9, 362.5, 379.2, 396.5, 413.8]
         if cause_text and str(cause_text).strip() not in ["-", "nan", "none"]:
-            c_lines = self._wrap_text(cause_text, width=68)
+            c_lines = self._wrap_text_px(cause_text, max_w=480.0, size=10.5, bold=True)
             for i, line in enumerate(c_lines[:7]):
                 self._insert_text(page, 90, cause_y[i], line, size=10.5, bold=True, max_w=482)
         else:
             self._insert_text(page, 90, cause_y[0], "-", size=10.5, bold=True)
 
-        # Repairing (Rev.05: 7 full-width lines, no Ref box)
+        # Repairing (Rev.05: 7 full-width lines, Thai word-boundary wrapped)
         repair_text = data.get("repairing", "")
         rep_y = [430.5, 447.2, 463.9, 480.6, 497.2, 513.9, 531.2]
         if repair_text and str(repair_text).strip() not in ["-", "nan", "none"]:
-            r_lines = self._wrap_text(repair_text, width=68)
+            r_lines = self._wrap_text_px(repair_text, max_w=480.0, size=10.5, bold=True)
             for i, line in enumerate(r_lines[:7]):
                 self._insert_text(page, 90, rep_y[i], line, size=10.5, bold=True, max_w=482)
         else:
@@ -594,7 +714,7 @@ class IsoPdfEngine:
                     self._insert_tick(page, pr_x, pr_y)
                     p_other = data.get("prevention_other", "")
                     if p_other and p_other != "-":
-                        po_lines = self._wrap_text(p_other, width=56)
+                        po_lines = self._wrap_text_px(p_other, max_w=404.0, size=10.0, bold=True, first_max_w=376.0)
                         if len(po_lines) > 0: self._insert_text(page, 196, 615.5, po_lines[0], size=10.0, bold=True, max_w=378)
                         if len(po_lines) > 1: self._insert_text(page, 168, 632.0, po_lines[1], size=10.0, bold=True, max_w=406)
                         if len(po_lines) > 2: self._insert_text(page, 168, 648.7, po_lines[2], size=10.0, bold=True, max_w=406)
@@ -682,50 +802,9 @@ class IsoPdfEngine:
             s = str(v).strip()
             return "" if s.lower() in ["nan", "none", "null", "undefined", "-"] else s
 
-        # Helper to wrap text strictly by measured pixel width at CONSTANT readable font size (no shrinking!)
+        # Use unified Thai word-boundary pixel wrapper (never splits Thai words mid-word)
         def _wrap_px(text_val: str, max_w: float, size: float, bold: bool = False) -> List[str]:
-            txt = str(text_val or "").strip()
-            if not txt:
-                return []
-            if self.has_th_font:
-                fontfile = FONT_TH_B if bold else FONT_TH
-                f_obj = pymupdf.Font(fontfile=fontfile)
-            else:
-                f_obj = pymupdf.Font("helv")
-
-            lines: List[str] = []
-            for para in txt.split("\n"):
-                para = para.strip()
-                if not para:
-                    continue
-                words = para.split(" ")
-                cur = ""
-                for word in words:
-                    if not word:
-                        continue
-                    cand = f"{cur} {word}".strip() if cur else word
-                    if f_obj.text_length(cand, fontsize=size) <= max_w:
-                        cur = cand
-                    else:
-                        if cur:
-                            lines.append(cur)
-                            cur = ""
-                        # If a single word/Thai phrase exceeds max_w, split cleanly by character
-                        if f_obj.text_length(word, fontsize=size) <= max_w:
-                            cur = word
-                        else:
-                            chunk = ""
-                            for ch in word:
-                                if f_obj.text_length(chunk + ch, fontsize=size) <= max_w:
-                                    chunk += ch
-                                else:
-                                    if chunk:
-                                        lines.append(chunk)
-                                    chunk = ch
-                            cur = chunk
-                if cur:
-                    lines.append(cur)
-            return lines
+            return self._wrap_text_px(text_val, max_w=max_w, size=size, bold=bold)
 
         # Dynamic row layout: keep font size constant (9.5pt) and expand row height automatically when text wraps
         TABLE_TOP = 210.22
@@ -919,10 +998,10 @@ class IsoPdfEngine:
             rep_ys = [539.5, 557.0, 574.5, 592.0]
             disp_inc = inc_report if inc_report else ("(มีต่อหน้าถัดไป...)" if page_idx < total_pages - 1 else "")
             if disp_inc:
-                for idx, nline in enumerate(self._wrap_text(disp_inc, width=38)[:4]):
+                for idx, nline in enumerate(self._wrap_text_px(disp_inc, max_w=228.0, size=9.5, bold=True)[:4]):
                     self._insert_text(page, 54.0, rep_ys[idx], nline, size=9.5, bold=True, max_w=230)
             if fin_report:
-                for idx, nline in enumerate(self._wrap_text(fin_report, width=40)[:4]):
+                for idx, nline in enumerate(self._wrap_text_px(fin_report, max_w=245.0, size=9.5, bold=True)[:4]):
                     self._insert_text(page, 291.0, rep_ys[idx], nline, size=9.5, bold=True, max_w=247)
 
             # 4. Bottom Request No. & Sign-offs (Incoming Left / Final Right)
@@ -1038,47 +1117,9 @@ class IsoPdfEngine:
             (False, None,  638.9, "ID CASING (LOWER)",   613.53, 628.45, 643.37, None), # 18: CASING ID - LOWER
         ]
 
-        # Pixel-accurate text wrapper for Smart Auto Remark (Option 3)
+        # Use unified Thai word-boundary pixel wrapper for Smart Auto Remark (Option 3)
         def _wrap_insp_px(text_val: str, max_w: float, size: float, bold: bool = False) -> List[str]:
-            txt = str(text_val or "").strip()
-            if not txt:
-                return []
-            if self.has_th_font:
-                f_obj = pymupdf.Font(fontfile=FONT_TH_B if bold else FONT_TH)
-            else:
-                f_obj = pymupdf.Font("helv")
-            out_lines: List[str] = []
-            for para in txt.split("\n"):
-                para = para.strip()
-                if not para:
-                    continue
-                words = para.split(" ")
-                cur = ""
-                for w in words:
-                    if not w:
-                        continue
-                    cand = f"{cur} {w}".strip() if cur else w
-                    if f_obj.text_length(cand, fontsize=size) <= max_w:
-                        cur = cand
-                    else:
-                        if cur:
-                            out_lines.append(cur)
-                            cur = ""
-                        if f_obj.text_length(w, fontsize=size) <= max_w:
-                            cur = w
-                        else:
-                            chunk = ""
-                            for ch in w:
-                                if f_obj.text_length(chunk + ch, fontsize=size) <= max_w:
-                                    chunk += ch
-                                else:
-                                    if chunk:
-                                        out_lines.append(chunk)
-                                    chunk = ch
-                            cur = chunk
-                if cur:
-                    out_lines.append(cur)
-            return out_lines
+            return self._wrap_text_px(text_val, max_w=max_w, size=size, bold=bold)
 
         measurements = data.get("measurements", [])
         footnote_remarks: List[Tuple[str, str, str]] = []  # (marker, part_label, full_text)
@@ -1325,7 +1366,7 @@ class IsoPdfEngine:
         # 4. Suggestions (4 lines: y=662.96, 684.91, 706.86, 728.82)
         raw_sugg = str(data.get("suggestions") or "").strip()
         if raw_sugg and raw_sugg != "-":
-            lines = textwrap.wrap(raw_sugg, width=90)
+            lines = self._wrap_text_px(raw_sugg, max_w=514.0, size=9.5, bold=True, first_max_w=436.0)
             sugg_cfg = [
                 (126.0, 660.5, 438.0),
                 (48.0, 682.5, 516.0),
@@ -1597,77 +1638,9 @@ class IsoPdfEngine:
                 # Divider Line 2
                 page.draw_line(pymupdf.Point(30, 142), pymupdf.Point(565, 142), color=(0, 0, 0), width=0.8)
 
-                # Helper: pixel-accurate Thai-safe text wrapper (never splits Thai combining vowels/tones)
+                # Use unified Thai word-boundary pixel wrapper (never splits Thai words mid-word)
                 def _wrap_photo_px(text_val: str, first_max_w: float, next_max_w: float, size: float = 9.5, bold: bool = False) -> List[str]:
-                    txt = str(text_val or "").strip()
-                    if not txt:
-                        return []
-                    f_obj = pymupdf.Font(fontfile=(FONT_TH_B if bold else FONT_TH)) if self.has_th_font else pymupdf.Font("helv")
-                    THAI_COMBINING = set(
-                        "\u0e31\u0e34\u0e35\u0e36\u0e37\u0e38\u0e39\u0e3a"
-                        "\u0e47\u0e48\u0e49\u0e4a\u0e4b\u0e4c\u0e4d\u0e4e"
-                    )
-                    # Group base chars with following combining marks into indivisible grapheme clusters
-                    def _clusters(s: str) -> List[str]:
-                        out = []
-                        for ch in s:
-                            if ch in THAI_COMBINING and out:
-                                out[-1] += ch
-                            else:
-                                out.append(ch)
-                        return out
-
-                    lines: List[str] = []
-                    for para in txt.split("\n"):
-                        para = para.strip()
-                        if not para:
-                            continue
-                        words = para.split(" ")
-                        cur = ""
-                        for word in words:
-                            if not word:
-                                continue
-                            limit = first_max_w if len(lines) == 0 else next_max_w
-                            cand = f"{cur} {word}".strip() if cur else word
-                            if f_obj.text_length(cand, fontsize=size) <= limit:
-                                cur = cand
-                            else:
-                                if cur:
-                                    # If cur is reasonably full (>55% width), push cur and start word on next line
-                                    if f_obj.text_length(cur, fontsize=size) >= limit * 0.55:
-                                        lines.append(cur)
-                                        cur = ""
-                                    else:
-                                        # Word itself is a long Thai run without spaces — pack clusters onto cur first
-                                        cur_with_sp = cur + " "
-                                        rem_clusters = _clusters(word)
-                                        idx_c = 0
-                                        while idx_c < len(rem_clusters) and f_obj.text_length(cur_with_sp + rem_clusters[idx_c], fontsize=size) <= limit:
-                                            cur_with_sp += rem_clusters[idx_c]
-                                            idx_c += 1
-                                        lines.append(cur_with_sp.strip())
-                                        cur = ""
-                                        word = "".join(rem_clusters[idx_c:])
-                                        if not word:
-                                            continue
-
-                                limit = first_max_w if len(lines) == 0 else next_max_w
-                                if f_obj.text_length(word, fontsize=size) <= limit:
-                                    cur = word
-                                else:
-                                    chunk = ""
-                                    for cl in _clusters(word):
-                                        limit = first_max_w if len(lines) == 0 else next_max_w
-                                        if f_obj.text_length(chunk + cl, fontsize=size) <= limit:
-                                            chunk += cl
-                                        else:
-                                            if chunk:
-                                                lines.append(chunk)
-                                            chunk = cl
-                                    cur = chunk
-                        if cur:
-                            lines.append(cur)
-                    return lines
+                    return self._wrap_text_px(text_val, max_w=next_max_w, size=size, bold=bold, first_max_w=first_max_w)
 
                 # 4 Photo Slots: 2 cols x 2 rows (160pt photo height + up to 3 readable Description lines below each photo)
                 slots = [
@@ -1978,7 +1951,7 @@ class IsoPdfEngine:
 
                 # Recommended (ON EVERY PHOTO PAGE)
                 if chunk_rec:
-                    wrapped_rec = textwrap.wrap(chunk_rec, width=80)
+                    wrapped_rec = self._wrap_text(chunk_rec, width=80)
                     rec_rows = [41, 42, 43, 44]
                     for r_i, r_text in enumerate(wrapped_rec[:4]):
                         ws.cell(row=rec_rows[r_i], column=1, value=r_text)
@@ -2189,10 +2162,10 @@ class IsoPdfEngine:
             else:
                 self._insert_dash(page, cx, cy, size=8.5)
 
-        # 6. Box 5: Additional comments (8 lines in Rev.08)
+        # 6. Box 5: Additional comments (8 lines in Rev.08, Thai word-boundary wrapped)
         comments = str(data.get("exp_comments") or data.get("comments") or "").strip()
         if comments and comments != "-":
-            c_lines = comments.splitlines()
+            c_lines = self._wrap_text_px(comments, max_w=502.0, size=9.0, bold=False, first_max_w=402.0)
             line_configs = [
                 (154.0, 534.5, 404),
                 (52.0, 548.5, 505),
@@ -2356,19 +2329,18 @@ class IsoPdfEngine:
         _txt(275, 256, f"Pump Model : {model}", size=12.5)
         _txt(275, 272, f"Type : {typ}", size=12.5)
 
-        # 5. Problem / Detail of work
+        # 5. Problem / Detail of work (Thai word-boundary wrapped)
         desc = _clean(data.get("Description") or data.get("ProblemDetail") or data.get("problem_detail") or data.get("detail_of_work"))
         _txt(68, 300, "Problem / Detail of work :", size=12.5)
         
         y_curr = 300
         if desc:
-            lines = [line.strip() for line in desc.splitlines() if line.strip()]
+            lines = self._wrap_text_px(desc, max_w=465.0, size=12.5, bold=False, first_max_w=338.0)
             if lines:
-                first_l = lines[0]
-                _txt(195, y_curr, first_l[:75], size=12.5)
+                _txt(195, y_curr, lines[0], size=12.5)
                 y_curr += 18
                 for extra_line in lines[1:]:
-                    _txt(68, y_curr, extra_line[:95], size=12.5)
+                    _txt(68, y_curr, extra_line, size=12.5)
                     y_curr += 18
         else:
             _txt(195, y_curr, "-", size=12.5)

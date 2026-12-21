@@ -479,15 +479,61 @@ def update_technicians(payload: Dict[str, Any] = Body(...)):
         json.dump(techs, f, ensure_ascii=False, indent=2)
     return {"ok": True, "technicians": techs}
 
+def _extract_iso_date(raw_date: Any) -> str:
+    """Normalize date strings like '2026-12-21', '2026-12-21 08:30', '21/12/2026', '21/12/2569' -> 'YYYY-MM-DD'."""
+    if not raw_date:
+        return ""
+    s = str(raw_date).strip()
+    if not s or s.lower() in ("-", "nan", "none", "null"):
+        return ""
+    import re
+    # YYYY-MM-DD or YYYY/MM/DD
+    m = re.match(r"^(\d{4})[-/](\d{1,2})[-/](\d{1,2})", s)
+    if m:
+        y, mo, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        if y > 2400:
+            y -= 543
+        return f"{y:04d}-{mo:02d}-{d:02d}"
+    # DD/MM/YYYY or DD-MM-YYYY
+    m2 = re.match(r"^(\d{1,2})[-/](\d{1,2})[-/](\d{4})", s)
+    if m2:
+        d, mo, y = int(m2.group(1)), int(m2.group(2)), int(m2.group(3))
+        if y > 2400:
+            y -= 543
+        return f"{y:04d}-{mo:02d}-{d:02d}"
+    return ""
+
 @app.get("/api/tickets")
-def list_tickets(q: Optional[str] = Query(None), page: int = 1, limit: int = 25, sort: str = "desc"):
-    """Search and paginate cached CRM tickets by Request No. (primary), Customer, Model, Serial, or TT"""
+def list_tickets(
+    q: Optional[str] = Query(None),
+    appointment_date: Optional[str] = Query(None),
+    page: int = 1,
+    limit: int = 25,
+    sort: str = "desc"
+):
+    """Search and paginate cached CRM tickets by Request No. (primary), Customer, Model, Serial, TT, or Appointment Date"""
     load_crm_cache()
     results = crm_cache
+
+    resolved_appt_date = ""
+    if appointment_date:
+        ad_str = appointment_date.strip().lower()
+        if ad_str == "today":
+            from datetime import timezone, timedelta
+            bkk_now = datetime.now(timezone(timedelta(hours=7)))
+            resolved_appt_date = bkk_now.strftime("%Y-%m-%d")
+        else:
+            resolved_appt_date = _extract_iso_date(ad_str)
+        if resolved_appt_date:
+            results = [
+                t for t in results
+                if _extract_iso_date(t.get("AppointmentDate") or t.get("Appointment Date")) == resolved_appt_date
+            ]
+
     if q:
         query = q.lower().strip()
         results = [
-            t for t in crm_cache
+            t for t in results
             if query in str(t.get("RequestNo", "")).lower()
             or query in str(t.get("TicketNo", "")).lower()
             or query in str(t.get("TicketKey", "")).lower()
@@ -530,10 +576,8 @@ def list_tickets(q: Optional[str] = Query(None), page: int = 1, limit: int = 25,
             seen_keys.add(k)
             deduped_results.append(r)
         results = deduped_results
-    elif sort == "desc":
-        results = crm_cache
     elif sort == "asc":
-        results = list(reversed(crm_cache))
+        results = list(reversed(results))
 
     total = len(results)
     start = (page - 1) * limit
@@ -546,7 +590,8 @@ def list_tickets(q: Optional[str] = Query(None), page: int = 1, limit: int = 25,
         "items": items,
         "total": total,
         "page": page,
-        "limit": limit
+        "limit": limit,
+        "appointment_date": resolved_appt_date
     }
 
 @app.get("/api/tickets/{ticket_no}")

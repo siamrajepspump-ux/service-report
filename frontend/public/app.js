@@ -4809,42 +4809,71 @@ function setupHeroSearch() {
 async function loadRecentJobsPills() {
 
   const container = document.getElementById("heroRecentPills");
+  const labelEl = document.getElementById("heroRecentLabel");
 
   if (!container) return;
 
   try {
+    // Compute today's local date (YYYY-MM-DD and DD/MM/YYYY)
+    const now = new Date();
+    const yyyy = now.getFullYear();
+    const mm = String(now.getMonth() + 1).padStart(2, "0");
+    const dd = String(now.getDate()).padStart(2, "0");
+    const todayIso = `${yyyy}-${mm}-${dd}`;
+    const todayDmy = `${dd}/${mm}/${yyyy}`;
 
-    const res = await fetch("/api/tickets?limit=5&sort=desc");
+    // 1. Fetch today's scheduled jobs by Appointment Date first
+    let items = [];
+    let isTodayMode = false;
+    const resToday = await fetch(`/api/tickets?appointment_date=${encodeURIComponent(todayIso)}&limit=30&sort=asc&_t=${Date.now()}`, { cache: "no-store" });
+    if (resToday.ok) {
+      const todayData = await resToday.json();
+      if (Array.isArray(todayData.items) && todayData.items.length > 0) {
+        items = todayData.items;
+        isTodayMode = true;
+      }
+    }
 
-    if (!res.ok) return;
+    // 2. Fallback to latest 5 tickets only if there are no appointments scheduled today
+    if (items.length === 0) {
+      const resRecent = await fetch(`/api/tickets?limit=5&sort=desc&_t=${Date.now()}`, { cache: "no-store" });
+      if (resRecent.ok) {
+        const recentData = await resRecent.json();
+        items = Array.isArray(recentData.items) ? recentData.items : [];
+      }
+    }
 
-    const data = await res.json();
+    if (labelEl) {
+      labelEl.textContent = isTodayMode
+        ? `งานนัดหมายวันนี้ (${todayDmy}) — ${items.length} งาน:`
+        : `ไม่มีงานนัดหมายวันนี้ (${todayDmy}) — แสดงงานล่าสุดในระบบ:`;
+    }
 
-    if (data.items && data.items.length > 0) {
-
-      container.innerHTML = data.items.map(t => {
-
-        const shortCust = (t.Customer || "").length > 18 ? (t.Customer || "").slice(0, 18) + "..." : (t.Customer || "-");
+    if (items.length > 0) {
+      container.innerHTML = items.map(t => {
+        const reqNo = t.RequestNo || t.TicketNo || "";
+        const rawCust = t.Customer || "-";
+        const shortCust = rawCust.length > 18 ? rawCust.slice(0, 18) + "..." : rawCust;
+        const rawTechs = parseTechNames(t.ServiceBy || t["Service By"] || "");
+        const techBadge = rawTechs.length > 0
+          ? `<span class="text-emerald-200/95 bg-emerald-950/50 border border-emerald-400/30 px-1.5 py-0.5 rounded text-[10px] font-medium">${rawTechs.join(", ")}</span>`
+          : "";
 
         return `
-
-          <button type="button" onclick="quickSelectRequest('${t.RequestNo || t.TicketNo}')" 
-                  class="shrink-0 whitespace-nowrap bg-white/10 hover:bg-white/20 active:bg-white/30 text-white border border-white/20 px-2.5 sm:px-3 py-1 rounded-lg text-xs font-medium flex items-center space-x-1.5 transition cursor-pointer">
-            <span class="font-bold font-mono text-yellow-300">${t.RequestNo || t.TicketNo}</span>
-
-            <span class="text-slate-300 text-[11px]">(${shortCust})</span>
-
+          <button type="button" onclick="quickSelectRequest('${reqNo}')"
+                  title="${reqNo} - ${rawCust}${rawTechs.length ? ' | ช่าง: ' + rawTechs.join(', ') : ''}"
+                  class="shrink-0 whitespace-nowrap bg-white/10 hover:bg-white/20 active:bg-white/30 text-white border border-white/20 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium flex items-center space-x-1.5 transition cursor-pointer">
+            <span class="font-bold font-mono text-yellow-300">${reqNo}</span>
+            <span class="text-slate-200 text-[11px]">(${shortCust})</span>
+            ${techBadge}
           </button>
-
         `;
-
       }).join("");
-
     }
 
   } catch (e) {
 
-    console.error("Error loading recent jobs:", e);
+    console.error("Error loading appointment/recent jobs:", e);
 
   }
 

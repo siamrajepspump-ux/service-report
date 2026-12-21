@@ -778,6 +778,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // Initialize Dynamic Form Package
 
+  initAutoLeadingZeroDecimals();
+
   renderPackageTabs();
 
   if (state.packageInstances.length > 0 && state.activeInstanceId) {
@@ -7908,6 +7910,7 @@ function toggleBomDiagramModal() {
 // =============================================================================
 
 function collectReportData(skipAutoSchedule = true) {
+  normalizeAllLeadingDecimalInputs();
   // Guarantee PHOTO_REPORT instances always carry active photos
   if (Array.isArray(state.packageInstances) && state.activePhotoReportPhotos && state.activePhotoReportPhotos.length > 0) {
     state.packageInstances.forEach(inst => {
@@ -9459,6 +9462,51 @@ function calcExpTimeRow(prefix) {
   const formatted = Number(hours.toFixed(2)).toString();
   totEl.value = formatted;
   totEl.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+function normalizeLeadingDecimalString(val) {
+  if (val === null || val === undefined) return val;
+  const s = String(val).trim();
+  // Auto-prepend 0 for leading-decimal numbers like .5, .3., .2, .7, .05, -.5, +.02
+  const m = s.match(/^([+-]?)\.(\d+)\.?$/);
+  if (m) {
+    return `${m[1]}0.${m[2]}`;
+  }
+  return val;
+}
+
+function normalizeInputLeadingDecimal(el, dispatchEvents = true) {
+  if (!el || el.tagName !== "INPUT" || el._normalizingDecimal) return;
+  const t = (el.type || "text").toLowerCase();
+  if (!["text", "number", "search", "tel"].includes(t)) return;
+  const cur = el.value;
+  if (!cur || !cur.includes(".")) return;
+  const fixed = normalizeLeadingDecimalString(cur);
+  if (fixed !== cur) {
+    el._normalizingDecimal = true;
+    try {
+      el.value = fixed;
+      if (dispatchEvents) {
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    } finally {
+      el._normalizingDecimal = false;
+    }
+  }
+}
+
+function normalizeAllLeadingDecimalInputs() {
+  document.querySelectorAll("input").forEach(el => normalizeInputLeadingDecimal(el, false));
+}
+
+function initAutoLeadingZeroDecimals() {
+  if (window._autoLeadingZeroInit) return;
+  window._autoLeadingZeroInit = true;
+  const handler = (e) => {
+    if (e && e.target) normalizeInputLeadingDecimal(e.target, true);
+  };
+  document.addEventListener("blur", handler, true);
+  document.addEventListener("change", handler, true);
 }
 
 // =============================================================================

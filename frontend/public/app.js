@@ -4398,15 +4398,9 @@ function renderInspectionTable() {
 
         </td>
 
-        <td class="p-2">
-
-          <span id="insp_badge_${idx}" class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-500">-</span>
-
-        </td>
-
         <td class="p-1">
 
-          <input type="text" id="insp_rem_${idx}" value="${rem}" placeholder="-" class="w-24 p-1 text-center border rounded text-xs focus:ring-2 focus:ring-red-500 bg-white shadow-sm">
+          <input type="text" id="insp_rem_${idx}" value="${rem}" placeholder="-" class="w-40 p-1 text-center border rounded text-xs focus:ring-2 focus:ring-red-500 bg-white shadow-sm">
 
         </td>
 

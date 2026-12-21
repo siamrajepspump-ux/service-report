@@ -25,6 +25,7 @@ from typing import Dict, Any, List, Optional, Tuple
 from datetime import datetime
 
 import openpyxl
+import requests
 
 from fastapi import FastAPI, UploadFile, File, Form, Query, HTTPException, BackgroundTasks, Body, Response
 

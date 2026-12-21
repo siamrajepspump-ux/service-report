@@ -316,7 +316,7 @@ const ACTIVE_TECHNICIANS = [
   { name: "วีรวัฒน์", fullName: "นาย วีรวัฒน์ คุประตกุล", position: "Technician" },
   { name: "สนั่น", fullName: "นาย สนั่น จอมทรักษ์", position: "Engineer" },
   { name: "รณพร", fullName: "นาย รณพร หยวกใจธรรม", position: "Planner" },
-  { name: "ไพศาล", fullName: "นาย ไพศาล สง่าวงษ์", position: "Assist. Manager" }
+  { name: "Paisan Sangawong", fullName: "Paisan Sangawong", position: "Assist. Manager" }
 ];
 
 let globalTechList = [...ACTIVE_TECHNICIANS];
@@ -407,11 +407,17 @@ function resolveSalesGroupName(t) {
   return String(t.sales_group || t["Request By Group"] || t.RequestByGroup || t.Group || "").trim();
 }
 
-// Clean any full name or formatted name to FIRST NAME ONLY (no นาย, no surname)
+// Clean Thai full names to FIRST NAME ONLY; preserve English full names (e.g. Paisan Sangawong)
 function cleanToFirstName(str) {
   if (!str) return "";
   let s = String(str).replace(/\u00a0/g, " ").trim();
+  if (/^paisan\s+sangawong$/i.test(s) || s === "ไพศาล" || s === "นาย ไพศาล สง่าวงษ์") {
+    return "Paisan Sangawong";
+  }
   s = s.replace(/^(นาย|นางสาว|นาง)\s*/, "").trim();
+  if (/^[A-Za-z][A-Za-z.\s-]+$/.test(s)) {
+    return s;
+  }
   const parts = s.split(/\s+/);
   return parts[0] || s;
 }
@@ -519,9 +525,9 @@ function refreshTechDropdownOptions() {
     });
 
     if (isApprover && groups["ผู้อนุมัติ (Management / Service Engineer)"]) {
-      // Prioritize ไพศาล (Assist. Manager) and สนั่น (Engineer) at the very top
+      // Prioritize Paisan Sangawong (Assist. Manager) and สนั่น (Engineer) at the very top
       groups["ผู้อนุมัติ (Management / Service Engineer)"].sort((a, b) => {
-        const prio = { "ไพศาล": 1, "สนั่น": 2, "รณพร": 3 };
+        const prio = { "Paisan Sangawong": 1, "ไพศาล": 1, "สนั่น": 2, "รณพร": 3 };
         return (prio[a.name] || 99) - (prio[b.name] || 99);
       });
     }
@@ -754,8 +760,8 @@ document.addEventListener("DOMContentLoaded", () => {
     else document.getElementById("exp_sr_tech_name").value = "รณพร";
   }
   if (document.getElementById("exp_mgr_name") && !document.getElementById("exp_mgr_name").value) {
-    if (typeof syncTechField === "function") syncTechField("exp_mgr_name", "ไพศาล");
-    else document.getElementById("exp_mgr_name").value = "ไพศาล";
+    if (typeof syncTechField === "function") syncTechField("exp_mgr_name", "Paisan Sangawong");
+    else document.getElementById("exp_mgr_name").value = "Paisan Sangawong";
   }
   if (document.getElementById("exp_cost_labor")) document.getElementById("exp_cost_labor").checked = true;
   if (document.getElementById("exp_amt_labor") && (!document.getElementById("exp_amt_labor").value || document.getElementById("exp_amt_labor").value === "-")) {
@@ -1399,7 +1405,7 @@ function addFormToPackage(code, customLabel = "") {
       exp_cost_labor: true,
       exp_amt_labor: "SD-EPS-01",
       exp_sr_tech_name: "รณพร",
-      exp_mgr_name: "ไพศาล",
+      exp_mgr_name: "Paisan Sangawong",
       exp_tech_date: dateVal,
       exp_sr_tech_date: dateVal,
       exp_sales_date: dateVal,
@@ -2758,7 +2764,7 @@ function loadInstanceDataIntoDom(inst) {
     const expT = (d.exp_tech_name !== undefined && d.exp_tech_name !== "") ? d.exp_tech_name : defaultTech;
     const expSrTech = (d.exp_sr_tech_name && d.exp_sr_tech_name !== "-") ? d.exp_sr_tech_name : "รณพร";
     const expSales = (d.exp_sales_name && d.exp_sales_name !== "-") ? d.exp_sales_name : defaultSales;
-    const expMgr = (d.exp_mgr_name && d.exp_mgr_name !== "-") ? d.exp_mgr_name : "ไพศาล";
+    const expMgr = (d.exp_mgr_name && d.exp_mgr_name !== "-" && d.exp_mgr_name !== "ไพศาล") ? d.exp_mgr_name : "Paisan Sangawong";
 
     if (typeof syncTechField === "function") {
       syncTechField("exp_tech_name", expT);
@@ -5126,9 +5132,9 @@ async function selectTicket(ticketNo) {
     }
     if (document.getElementById("exp_mgr_name")) {
       const curMgr = document.getElementById("exp_mgr_name").value.trim();
-      if (!curMgr || curMgr === "-") {
-        if (typeof syncTechField === "function") syncTechField("exp_mgr_name", "ไพศาล");
-        else document.getElementById("exp_mgr_name").value = "ไพศาล";
+      if (!curMgr || curMgr === "-" || curMgr === "ไพศาล") {
+        if (typeof syncTechField === "function") syncTechField("exp_mgr_name", "Paisan Sangawong");
+        else document.getElementById("exp_mgr_name").value = "Paisan Sangawong";
       }
     }
     ["exp_date", "exp_tech_date", "exp_sr_tech_date", "exp_sales_date", "exp_mgr_date", "sat_eval_date"].forEach(dId => {
@@ -5227,7 +5233,7 @@ async function selectTicket(ticketNo) {
             if (!inst.data.exp_group || inst.data.exp_group === "-") inst.data.exp_group = salesGroupVal;
           }
           if (!inst.data.exp_sr_tech_name || inst.data.exp_sr_tech_name === "-") inst.data.exp_sr_tech_name = "รณพร";
-          if (!inst.data.exp_mgr_name || inst.data.exp_mgr_name === "-") inst.data.exp_mgr_name = "ไพศาล";
+          if (!inst.data.exp_mgr_name || inst.data.exp_mgr_name === "-" || inst.data.exp_mgr_name === "ไพศาล") inst.data.exp_mgr_name = "Paisan Sangawong";
         }
         if (salesPersonVal) {
           if (!inst.data.exp_sales || inst.data.exp_sales === "-") inst.data.exp_sales = salesPersonVal;
@@ -5330,8 +5336,8 @@ async function selectTicket(ticketNo) {
     // Maintain Service Expense defaults
     if (typeof syncTechField === "function") syncTechField("exp_sr_tech_name", "รณพร");
     else if (document.getElementById("exp_sr_tech_name")) document.getElementById("exp_sr_tech_name").value = "รณพร";
-    if (typeof syncTechField === "function") syncTechField("exp_mgr_name", "ไพศาล");
-    else if (document.getElementById("exp_mgr_name")) document.getElementById("exp_mgr_name").value = "ไพศาล";
+    if (typeof syncTechField === "function") syncTechField("exp_mgr_name", "Paisan Sangawong");
+    else if (document.getElementById("exp_mgr_name")) document.getElementById("exp_mgr_name").value = "Paisan Sangawong";
 
 
 

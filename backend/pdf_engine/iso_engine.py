@@ -1838,13 +1838,13 @@ class IsoPdfEngine:
         self._insert_centered_text(page, 446.59, 679.5, sales_d or "-", size=9)
 
         mgr_sig = data.get("exp_mgr_sig")
-        mgr_n = str(data.get("exp_mgr_name") or "ไพศาล").strip()
-        if not mgr_n or mgr_n == "-":
-            mgr_n = "ไพศาล"
+        mgr_n = str(data.get("exp_mgr_name") or "Paisan Sangawong").strip()
+        if not mgr_n or mgr_n in ("-", "ไพศาล"):
+            mgr_n = "Paisan Sangawong"
         if mgr_sig:
             self._insert_signature(page, (396, 672, 496, 702), mgr_sig)
         elif mgr_n and mgr_n != "-":
-            self._insert_centered_text(page, 446.59, 701.0, mgr_n, size=11.0, bold=True)
+            self._insert_centered_text(page, 446.59, 701.0, mgr_n, size=10.0, bold=True)
         else:
             self._insert_centered_text(page, 446.59, 701.0, "-", size=9.5)
         mgr_d = self._format_date_dmy(data.get("exp_mgr_date") or raw_date)

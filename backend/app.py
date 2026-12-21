@@ -333,7 +333,7 @@ DEFAULT_ACTIVE_TECHS = [
     { "name": "วีรวัฒน์", "fullName": "นาย วีรวัฒน์ คุประตกุล", "position": "Technician" },
     { "name": "สนั่น", "fullName": "นาย สนั่น จอมทรักษ์", "position": "Engineer" },
     { "name": "รณพร", "fullName": "นาย รณพร หยวกใจธรรม", "position": "Planner" },
-    { "name": "ไพศาล", "fullName": "นาย ไพศาล สง่าวงษ์", "position": "Assist. Manager" }
+    { "name": "Paisan Sangawong", "fullName": "Paisan Sangawong", "position": "Assist. Manager" }
 ]
 
 SALES_USERS_MAP = {
@@ -1999,8 +1999,8 @@ def submit_and_generate(payload: SubmitPayload):
                             inst_data[k] = v
                     if not inst_data.get("exp_sr_tech_name"):
                         inst_data["exp_sr_tech_name"] = "รณพร"
-                    if not inst_data.get("exp_mgr_name"):
-                        inst_data["exp_mgr_name"] = "ไพศาล"
+                    if not inst_data.get("exp_mgr_name") or str(inst_data.get("exp_mgr_name")).strip() in ("-", "ไพศาล"):
+                        inst_data["exp_mgr_name"] = "Paisan Sangawong"
                     crm_t = next((t for t in crm_cache if str(t.get("RequestNo", "")).lower() == str(ticket).lower()), None)
                     if crm_t:
                         if not inst_data.get("exp_sales"):

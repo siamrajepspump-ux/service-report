@@ -388,6 +388,73 @@ def resolve_sales_group(t: Dict[str, Any]) -> str:
         ""
     ).strip()
 
+def _find_crm_ticket(ticket_no: str) -> Optional[Dict[str, Any]]:
+    t_clean = str(ticket_no or "").strip().lower()
+    if not t_clean:
+        return None
+    try:
+        crm_list = load_crm_cache()
+        for c_item in crm_list:
+            for key in ("RequestNo", "TicketNo", "TicketKey", "VtigerTicket"):
+                if str(c_item.get(key, "")).strip().lower() == t_clean:
+                    return c_item
+    except Exception:
+        pass
+    return None
+
+def _enrich_report_group_and_detail(ticket_no: str, data: Dict[str, Any]) -> Tuple[str, str]:
+    """Populate normalized sales_group (Group A/B/C/D/R/PD/Other) and job_detail from CRM + form data."""
+    crm_item = _find_crm_ticket(ticket_no)
+
+    # 1. Sales Group (CRM or form exp_group)
+    raw_group = data.get("sales_group") or data.get("exp_group") or data.get("group") or ""
+    if not raw_group and isinstance(data.get("form_instances"), list):
+        for fi in data["form_instances"]:
+            if isinstance(fi, dict) and isinstance(fi.get("data"), dict):
+                gv = fi["data"].get("exp_group") or fi["data"].get("sales_group")
+                if gv:
+                    raw_group = gv
+                    break
+    if not raw_group and crm_item:
+        raw_group = resolve_sales_group(crm_item)
+    norm_group = gas_sync.normalize_sales_group(raw_group)
+    data["sales_group"] = norm_group
+
+    # 2. Customer fallback from CRM
+    if not data.get("customer") and crm_item:
+        c_cust = crm_item.get("Customer") or crm_item.get("Organization Name") or ""
+        if c_cust:
+            data["customer"] = c_cust
+
+    # 3. Job Detail (CRM Detail -> CRM ProblemDetail -> CRM Description -> Form cause)
+    raw_detail = ""
+    if crm_item:
+        for k in ("Detail", "ProblemDetail", "Description"):
+            v = str(crm_item.get(k) or "").strip()
+            if v and v not in ("-", "nan", "none", "None"):
+                raw_detail = v
+                break
+    if not raw_detail:
+        for k in ("job_detail", "Detail", "ProblemDetail", "Description", "cause", "sr_cause"):
+            v = str(data.get(k) or "").strip()
+            if v and v not in ("-", "nan", "none", "None"):
+                raw_detail = v
+                break
+    if not raw_detail and isinstance(data.get("form_instances"), list):
+        for fi in data["form_instances"]:
+            if isinstance(fi, dict) and isinstance(fi.get("data"), dict):
+                for k in ("cause", "sr_cause", "problem_detail", "job_detail"):
+                    v = str(fi["data"].get(k) or "").strip()
+                    if v and v not in ("-", "nan", "none", "None"):
+                        raw_detail = v
+                        break
+            if raw_detail:
+                break
+
+    clean_detail = gas_sync.sanitize_filename_part(raw_detail, max_len=120)
+    data["job_detail"] = clean_detail
+    return norm_group, clean_detail
+
 @app.get("/api/technicians")
 def list_technicians():
     """Return sorted unique list of active technicians from data/active_technicians.json"""
@@ -1528,6 +1595,7 @@ def save_draft(payload: SaveReportPayload, response: Response):
     payload_data["_status"] = "draft"
 
     payload_data["ticket_no"] = ticket
+    _enrich_report_group_and_detail(ticket, payload_data)
 
     # Sync any photos uploaded under DRAFT to this ticket folder
     if ticket and ticket != "DRAFT":
@@ -2410,11 +2478,10 @@ def submit_and_generate(payload: SubmitPayload):
     ordered_merge_paths.extend(sat_paths)
     ordered_merge_paths.extend(photo_paths)
 
-    # Determine sanitized customer name for file naming
+    # Enrich sales_group (Group A/B/C/D/R/PD) and job_detail from CRM + form data for file naming & Drive folders
+    sales_group, job_detail = _enrich_report_group_and_detail(ticket, data)
     customer = data.get("customer") or data.get("Customer") or data.get("exp_customer") or data.get("sat_customer") or ""
-    clean_cust = gas_sync.sanitize_filename_part(customer)
-    cust_suffix = f"_{clean_cust}" if clean_cust else ""
-    named_report_pdf = f"SERVICE_REPORT_{ticket}{cust_suffix}.pdf"
+    named_report_pdf = gas_sync.build_report_pdf_filename(ticket, customer, job_detail)
 
     if len(ordered_merge_paths) > 1:
         merged_path = os.path.join(ticket_out_dir, f"ALL_{ticket}.pdf")
@@ -2651,33 +2718,22 @@ def download_pdf(ticket_no: str, filename: str):
     if not os.path.exists(file_path):
         raise HTTPException(status_code=404, detail="Requested file not found")
 
-    # Determine safe and user-friendly download filename (append customer name for full packages)
+    # Determine safe and user-friendly download filename: "{RequestNo} {Customer} {Detail}.pdf"
     download_filename = filename
     if (filename.startswith("ALL_") or filename.startswith("FULL_PACKAGE_") or filename.startswith("SERVICE_REPORT_")) and filename.endswith(".pdf"):
-        cust_name = ""
+        s_data: Dict[str, Any] = {}
         for s_file in [f"{ticket}_submitted.json", f"{ticket}_draft.json"]:
             s_path = os.path.join(REPORTS_DIR, s_file)
             if os.path.exists(s_path):
                 try:
                     with open(s_path, "r", encoding="utf-8") as sf:
                         s_data = json.load(sf)
-                        cust_name = s_data.get("customer") or s_data.get("Customer") or s_data.get("exp_customer") or s_data.get("sat_customer") or ""
-                        if cust_name:
-                            break
+                        break
                 except Exception:
                     pass
-        if not cust_name:
-            try:
-                crm_list = load_crm_cache()
-                for c_item in crm_list:
-                    if str(c_item.get("TicketNo", "")).strip() == ticket:
-                        cust_name = c_item.get("Customer") or ""
-                        break
-            except Exception:
-                pass
-        clean_cust = gas_sync.sanitize_filename_part(cust_name)
-        cust_suffix = f"_{clean_cust}" if clean_cust else ""
-        download_filename = f"SERVICE_REPORT_{ticket}{cust_suffix}.pdf"
+        _, job_detail = _enrich_report_group_and_detail(ticket, s_data)
+        cust_name = s_data.get("customer") or s_data.get("Customer") or s_data.get("exp_customer") or s_data.get("sat_customer") or ""
+        download_filename = gas_sync.build_report_pdf_filename(ticket, cust_name, job_detail)
 
     media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" if filename.endswith(".xlsx") else "application/pdf"
     no_cache_headers = {
@@ -3192,6 +3248,7 @@ def manual_gas_sync(ticket_no: str):
         raise HTTPException(status_code=404, detail="Ticket data not found")
     with open(file_path, "r", encoding="utf-8") as f:
         data = json.load(f)
+    _enrich_report_group_and_detail(ticket, data)
     pdf_path = os.path.join(OUTPUT_PDF_DIR, ticket, f"ALL_{ticket}.pdf")
     if not os.path.exists(pdf_path):
         pdf_path = os.path.join(OUTPUT_PDF_DIR, ticket, f"FULL_PACKAGE_{ticket}.pdf")

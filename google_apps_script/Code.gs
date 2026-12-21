@@ -1,12 +1,12 @@
 /**
  * =============================================================================
  * SIAMRAJ SERVICE REPORT — Google Apps Script (Backend Database & Google Drive)
- * Version: 2.1.0
+ * Version: 2.2.0
  * =============================================================================
  *
  * หน้าที่ของสคริปต์นี้:
- * 1. บันทึกข้อมูลสรุปงานบริการลง Google Sheet แผ่น 'Service_Reports' (อัปเดตบรรทัดเดิมเมื่อ Request No. ซ้ำ)
- * 2. อัปโหลดไฟล์ PDF ฉบับสมบูรณ์ไปเก็บใน Google Drive โฟลเดอร์ 'Service_Reports_PDF'
+ * 1. บันทึกข้อมูลสรุปงานบริการลง Google Sheet แผ่น 'Service_Reports' และแยกแท็บตามกรุ๊ป (Group A, Group B, Group C, Group D, Group R, Group PD)
+ * 2. อัปโหลดไฟล์ PDF ฉบับสมบูรณ์ไปเก็บใน Google Drive โฟลเดอร์ 'Service_Reports_PDF/{Group}' (ชื่อไฟล์: เลขRequest ชื่อบริษัท Detail.pdf)
  * 3. เก็บร่างเอกสาร (Draft JSON) ถาวรในโฟลเดอร์ 'Service_Reports_Data' เพื่อเปิดดู/แก้ไขข้ามเครื่องได้ตลอดไป
  * 4. เก็บไฟล์รูปถ่าย Photo Report ถาวรในโฟลเดอร์ 'Service_Reports_Photos/{RequestNo}' เพื่อเปิดดู/แก้ไขข้ามเครื่องได้แม้ Render รีสตาร์ท
  *
@@ -23,6 +23,38 @@ const SHEET_NAME = 'Service_Reports';
 const FOLDER_NAME = 'Service_Reports_PDF';
 const DATA_FOLDER_NAME = 'Service_Reports_Data';
 const PHOTOS_ROOT_FOLDER_NAME = 'Service_Reports_Photos';
+const VALID_GROUPS = ['Group A', 'Group B', 'Group C', 'Group D', 'Group R', 'Group PD'];
+
+function normalizeGroupName(rawGroup) {
+  const s = String(rawGroup || '')
+    .toUpperCase()
+    .replace(/GROUP/g, '')
+    .replace(/กลุ่ม/g, '')
+    .replace(/[\s\-_:]+/g, '')
+    .trim();
+  const map = {
+    'A': 'Group A',
+    'B': 'Group B',
+    'C': 'Group C',
+    'D': 'Group D',
+    'R': 'Group R',
+    'PD': 'Group PD'
+  };
+  return map[s] || 'Other';
+}
+
+function sanitizeFilePart(val, maxLen) {
+  let s = String(val || '').replace(/[\r\n\t]+/g, ' ').replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim();
+  s = s.replace(/^[\s.\-]+|[\s.\-]+$/g, '');
+  if (!s || s === '-' || s.toLowerCase() === 'nan' || s.toLowerCase() === 'none') return '';
+  if (maxLen && s.length > maxLen) {
+    let cut = s.substring(0, maxLen);
+    const sp = cut.lastIndexOf(' ');
+    if (sp > Math.floor(maxLen * 0.55)) cut = cut.substring(0, sp);
+    s = cut.replace(/[\s.\-_]+$/g, '');
+  }
+  return s;
+}
 
 function getSpreadsheet() {
   if (SPREADSHEET_ID_OR_URL && SPREADSHEET_ID_OR_URL.trim() !== '') {
@@ -46,11 +78,12 @@ function getSpreadsheet() {
   return SpreadsheetApp.create('Siamraj Service Report Database');
 }
 
-function setupSheet() {
+function setupSheet(targetSheetName) {
   const ss = getSpreadsheet();
-  let sheet = ss.getSheetByName(SHEET_NAME);
+  const sheetTitle = targetSheetName || SHEET_NAME;
+  let sheet = ss.getSheetByName(sheetTitle);
   if (!sheet) {
-    sheet = ss.insertSheet(SHEET_NAME);
+    sheet = ss.insertSheet(sheetTitle);
   }
 
   const headers = [
@@ -67,13 +100,16 @@ function setupSheet() {
     'Total Expense (รวมค่าใช้จ่าย)',
     'Satisfaction (คะแนนประเมิน)',
     'Drive PDF Link (ลิงก์เปิดดู PDF)',
-    'Last Updated'
+    'Last Updated',
+    'Group (กรุ๊ป)'
   ];
+
+  const headerBg = (sheetTitle === SHEET_NAME) ? '#B91C1C' : '#1E3A8A';
 
   if (sheet.getLastRow() === 0) {
     sheet.appendRow(headers);
     sheet.getRange(1, 1, 1, headers.length)
-      .setBackground('#B91C1C')
+      .setBackground(headerBg)
       .setFontColor('#FFFFFF')
       .setFontWeight('bold')
       .setHorizontalAlignment('center');
@@ -93,8 +129,67 @@ function setupSheet() {
     sheet.setColumnWidth(12, 120);
     sheet.setColumnWidth(13, 260);
     sheet.setColumnWidth(14, 160);
+    sheet.setColumnWidth(15, 110);
+  } else if (sheet.getLastColumn() < headers.length) {
+    // Upgrade existing 14-column sheet smoothly by adding Column 15 header
+    sheet.getRange(1, 15)
+      .setValue(headers[14])
+      .setBackground(headerBg)
+      .setFontColor('#FFFFFF')
+      .setFontWeight('bold')
+      .setHorizontalAlignment('center');
+    sheet.setColumnWidth(15, 110);
   }
   return sheet;
+}
+
+function upsertRowInSheet(sheet, requestNo, rowValues, hasNewPdf) {
+  let rowIndex = -1;
+  const lastRow = sheet.getLastRow();
+  if (lastRow > 1) {
+    const values = sheet.getRange(2, 3, lastRow - 1, 1).getValues();
+    for (let i = 0; i < values.length; i++) {
+      if (String(values[i][0]).trim() === requestNo) {
+        rowIndex = i + 2;
+        break;
+      }
+    }
+  }
+
+  const finalRow = rowValues.slice();
+  // Preserve existing Drive PDF link if this sync is only a Draft save without PDF
+  if (rowIndex > 1 && !hasNewPdf) {
+    const existingPdfLink = sheet.getRange(rowIndex, 13).getValue();
+    if (existingPdfLink) {
+      finalRow[12] = existingPdfLink;
+    }
+  }
+
+  if (rowIndex > 1) {
+    sheet.getRange(rowIndex, 1, 1, finalRow.length).setValues([finalRow]);
+  } else {
+    sheet.appendRow(finalRow);
+    rowIndex = sheet.getLastRow();
+  }
+  return rowIndex;
+}
+
+function ensureAllGroupStructures() {
+  const ss = getSpreadsheet();
+  setupSheet(SHEET_NAME);
+  const rootPdfFolder = getOrCreateFolder(FOLDER_NAME);
+  const groupFolderUrls = {};
+  for (let i = 0; i < VALID_GROUPS.length; i++) {
+    const gName = VALID_GROUPS[i];
+    setupSheet(gName);
+    const gf = getOrCreateFolder(gName, rootPdfFolder);
+    groupFolderUrls[gName] = gf.getUrl();
+  }
+  return {
+    spreadsheet_url: ss.getUrl(),
+    folder_url: rootPdfFolder.getUrl(),
+    group_folders: groupFolderUrls
+  };
 }
 
 function getOrCreateFolder(folderName, parentFolder) {
@@ -222,10 +317,12 @@ function doPost(e) {
     }
 
     // -------------------------------------------------------------------------
-    // ACTION: sync_report (Default: Save draft/submitted JSON + PDF + Sheet)
+    // ACTION: sync_report (Default: Save draft/submitted JSON + PDF in Group Folder + Master & Group Sheet)
     // -------------------------------------------------------------------------
     const ss = getSpreadsheet();
-    const sheet = setupSheet();
+    const sheet = setupSheet(SHEET_NAME);
+    const groupName = normalizeGroupName(data.sales_group || data.group || '');
+    const groupSheet = setupSheet(groupName);
 
     // 0. Save full draft/report JSON to Google Drive folder 'Service_Reports_Data'
     if (data.raw_json || data.raw_data || data.draft_json) {
@@ -241,21 +338,40 @@ function doPost(e) {
       }
     }
 
-    // 1. Upload PDF to Google Drive if base64 provided
+    // 1. Upload PDF to Google Drive subfolder 'Service_Reports_PDF/{Group}' if base64 provided
     let drivePdfUrl = '';
+    let groupFolderUrl = '';
     if (data.pdf_base64) {
       try {
-        const folder = getOrCreateFolder(FOLDER_NAME);
-        const cleanCust = String(data.customer || '').replace(/[\\/:*?"<>|]/g, '').trim();
-        const defaultName = cleanCust ? `SERVICE_REPORT_${requestNo}_${cleanCust}.pdf` : `SERVICE_REPORT_${requestNo}.pdf`;
+        const rootFolder = getOrCreateFolder(FOLDER_NAME);
+        const groupFolder = getOrCreateFolder(groupName, rootFolder);
+        groupFolderUrl = groupFolder.getUrl();
+
+        const cleanReq = sanitizeFilePart(requestNo);
+        const cleanCust = sanitizeFilePart(data.customer || '', 80);
+        const cleanDetail = sanitizeFilePart(data.job_detail || '', 70);
+        const nameParts = [cleanReq, cleanCust, cleanDetail].filter(Boolean);
+        const defaultName = (nameParts.length ? nameParts.join(' ') : requestNo) + '.pdf';
         const fileName = data.pdf_filename || defaultName;
 
-        const oldFiles = folder.getFilesByName(fileName);
-        while (oldFiles.hasNext()) oldFiles.next().setTrashed(true);
+        // Trash any older PDF for this same Request No. in the group folder to avoid duplicate versions
+        const existingIt = groupFolder.getFiles();
+        while (existingIt.hasNext()) {
+          const ef = existingIt.next();
+          const ename = ef.getName();
+          if (
+            ename === fileName ||
+            ename.indexOf(`${requestNo} `) === 0 ||
+            ename === `${requestNo}.pdf` ||
+            ename.indexOf(`SERVICE_REPORT_${requestNo}`) === 0
+          ) {
+            ef.setTrashed(true);
+          }
+        }
 
         const decoded = Utilities.base64Decode(data.pdf_base64);
         const blob = Utilities.newBlob(decoded, 'application/pdf', fileName);
-        const file = folder.createFile(blob);
+        const file = groupFolder.createFile(blob);
         file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
         drivePdfUrl = file.getUrl();
       } catch (errUpload) {
@@ -278,42 +394,24 @@ function doPost(e) {
       data.total_expense || '-',
       data.sat_score || '-',
       drivePdfUrl || data.pdf_url || '',
-      nowStr
+      nowStr,
+      groupName
     ];
 
-    // 2. Find existing requestNo to update or append
-    let rowIndex = -1;
-    const lastRow = sheet.getLastRow();
-    if (lastRow > 1) {
-      const values = sheet.getRange(2, 3, lastRow - 1, 1).getValues();
-      for (let i = 0; i < values.length; i++) {
-        if (String(values[i][0]).trim() === requestNo) {
-          rowIndex = i + 2;
-          break;
-        }
-      }
-    }
+    const hasNewPdf = Boolean(drivePdfUrl || data.pdf_url);
 
-    // Preserve existing Drive PDF link if this sync is only a Draft save without PDF
-    if (rowIndex > 1 && !drivePdfUrl && !data.pdf_url) {
-      const existingPdfLink = sheet.getRange(rowIndex, 13).getValue();
-      if (existingPdfLink) {
-        rowValues[12] = existingPdfLink;
-      }
-    }
-
-    if (rowIndex > 1) {
-      sheet.getRange(rowIndex, 1, 1, rowValues.length).setValues([rowValues]);
-    } else {
-      sheet.appendRow(rowValues);
-      rowIndex = sheet.getLastRow();
-    }
+    // 2. Upsert into Master 'Service_Reports' sheet AND dedicated Group sheet (Group A/B/C/D/R/PD/Other)
+    const rowIndex = upsertRowInSheet(sheet, requestNo, rowValues, hasNewPdf);
+    const groupRowIndex = upsertRowInSheet(groupSheet, requestNo, rowValues, hasNewPdf);
 
     return jsonOut({
       ok: true,
       request_no: requestNo,
+      group: groupName,
       row: rowIndex,
+      group_row: groupRowIndex,
       drive_pdf_url: drivePdfUrl,
+      group_folder_url: groupFolderUrl,
       spreadsheet_url: ss.getUrl(),
       updated_at: nowStr
     });
@@ -420,16 +518,31 @@ function doGet(e) {
     }
 
     // -------------------------------------------------------------------------
+    // ACTION: init_groups (Create all 6 Group tabs in Sheet + 6 Group folders in Drive)
+    // -------------------------------------------------------------------------
+    if (action === 'init_groups') {
+      const info = ensureAllGroupStructures();
+      return jsonOut({
+        ok: true,
+        groups: VALID_GROUPS,
+        spreadsheet_url: info.spreadsheet_url,
+        folder_url: info.folder_url,
+        group_folders: info.group_folders
+      });
+    }
+
+    // -------------------------------------------------------------------------
     // ACTION: list_reports (Return all saved/submitted reports from Google Sheet)
     // -------------------------------------------------------------------------
     if (action === 'list_reports') {
       const ss = getSpreadsheet();
-      const sheet = setupSheet();
+      const sheet = setupSheet(SHEET_NAME);
       const pdfFolder = getOrCreateFolder(FOLDER_NAME);
       const lastRow = sheet.getLastRow();
+      const lastCol = Math.max(14, Math.min(15, sheet.getLastColumn()));
       const reports = [];
       if (lastRow > 1) {
-        const rows = sheet.getRange(2, 1, lastRow - 1, 14).getValues();
+        const rows = sheet.getRange(2, 1, lastRow - 1, lastCol).getValues();
         for (let i = rows.length - 1; i >= 0; i--) {
           const r = rows[i];
           const tNo = String(r[2] || '').trim();
@@ -467,6 +580,7 @@ function doGet(e) {
             forms_included: String(r[9] || '').trim(),
             drive_pdf_url: pdfLink.indexOf('http') === 0 ? pdfLink : '',
             updated_at: lastUpd,
+            group: String(r[14] || '').trim(),
             source: 'google_drive'
           });
         }
@@ -482,15 +596,16 @@ function doGet(e) {
 
     // Default health check
     const ss = getSpreadsheet();
-    const sheet = setupSheet();
+    const sheet = setupSheet(SHEET_NAME);
     const pdfFolder = getOrCreateFolder(FOLDER_NAME);
     const count = Math.max(0, sheet.getLastRow() - 1);
     return jsonOut({
       ok: true,
-      version: '2.1.0',
+      version: '2.2.0',
       service: 'Siamraj Service Report GAS Database API',
       status: 'online',
-      features: ['list_reports', 'get_draft', 'upload_photo', 'get_photos', 'get_photo_data', 'save_photo_meta', 'delete_photo', 'clear_draft'],
+      groups: VALID_GROUPS,
+      features: ['init_groups', 'group_folders', 'group_sheets', 'list_reports', 'get_draft', 'upload_photo', 'get_photos', 'get_photo_data', 'save_photo_meta', 'delete_photo', 'clear_draft'],
       spreadsheet_name: ss.getName(),
       spreadsheet_url: ss.getUrl(),
       folder_url: pdfFolder.getUrl(),

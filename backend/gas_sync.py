@@ -32,19 +32,79 @@ def save_gas_config(webapp_url: str, enabled: bool = True) -> Dict[str, Any]:
         json.dump(cfg, f, ensure_ascii=False, indent=2)
     return cfg
 
-def sanitize_filename_part(name: str) -> str:
+VALID_SALES_GROUPS = ("A", "B", "C", "D", "R", "PD")
+
+def normalize_sales_group(raw_group: Any) -> str:
+    """Normalize group strings like 'A', 'group a', 'Group PD' -> 'Group A'..'Group PD', or 'Other'."""
+    if not raw_group:
+        return "Other"
+    s = str(raw_group).strip().upper()
+    s = s.replace("GROUP", "").replace("กลุ่ม", "").strip(" -_:")
+    if s in VALID_SALES_GROUPS:
+        return f"Group {s}"
+    return "Other"
+
+def sanitize_filename_part(name: Any, max_len: Optional[int] = None) -> str:
     if not name:
         return ""
-    cleaned = "".join(c for c in str(name) if c not in r'\/:*?"<>|')
-    cleaned = " ".join(cleaned.split()).strip(" .")
+    raw = str(name).replace("\r", " ").replace("\n", " ").replace("\t", " ")
+    cleaned = "".join(c for c in raw if c not in r'\/:*?"<>|')
+    cleaned = " ".join(cleaned.split()).strip(" .-")
+    if cleaned in ("", "-", "nan", "none", "None"):
+        return ""
+    if max_len and len(cleaned) > max_len:
+        cut = cleaned[:max_len]
+        if " " in cut and cut.rfind(" ") > int(max_len * 0.55):
+            cut = cut[:cut.rfind(" ")]
+        cleaned = cut.strip(" .-_")
     return cleaned
 
+def build_report_pdf_filename(ticket_no: str, customer: str = "", detail: str = "") -> str:
+    """Build delivery PDF filename: '{RequestNo} {Customer} {Detail}.pdf'."""
+    parts = []
+    clean_ticket = sanitize_filename_part(ticket_no)
+    clean_cust = sanitize_filename_part(customer, max_len=80)
+    clean_detail = sanitize_filename_part(detail, max_len=70)
+    if clean_ticket:
+        parts.append(clean_ticket)
+    if clean_cust:
+        parts.append(clean_cust)
+    if clean_detail:
+        parts.append(clean_detail)
+    base = " ".join(parts) if parts else f"REPORT_{ticket_no}"
+    return f"{base}.pdf"
+
 def build_gas_payload(ticket_no: str, data: Dict[str, Any], pdf_path: Optional[str] = None) -> Dict[str, Any]:
-    # Extract customer and site
+    # Extract customer, site, group, and job detail
     customer = data.get("customer") or data.get("Customer") or data.get("exp_customer") or data.get("sat_customer") or ""
-    clean_cust = sanitize_filename_part(customer)
-    cust_suffix = f"_{clean_cust}" if clean_cust else ""
-    default_pdf_name = f"SERVICE_REPORT_{ticket_no}{cust_suffix}.pdf"
+    raw_group = data.get("sales_group") or data.get("exp_group") or data.get("Group") or data.get("group") or ""
+    if not raw_group and isinstance(data.get("form_instances"), list):
+        for fi in data["form_instances"]:
+            if isinstance(fi, dict) and isinstance(fi.get("data"), dict):
+                g_val = fi["data"].get("exp_group") or fi["data"].get("sales_group")
+                if g_val:
+                    raw_group = g_val
+                    break
+    sales_group = normalize_sales_group(raw_group)
+
+    job_detail = (
+        data.get("job_detail")
+        or data.get("Detail")
+        or data.get("ProblemDetail")
+        or data.get("Description")
+        or data.get("cause")
+        or data.get("sr_cause")
+        or ""
+    )
+    if not job_detail and isinstance(data.get("form_instances"), list):
+        for fi in data["form_instances"]:
+            if isinstance(fi, dict) and isinstance(fi.get("data"), dict):
+                d_val = fi["data"].get("cause") or fi["data"].get("sr_cause") or fi["data"].get("problem_detail")
+                if d_val and str(d_val).strip() not in ("", "-"):
+                    job_detail = d_val
+                    break
+
+    default_pdf_name = build_report_pdf_filename(ticket_no, customer, job_detail)
     plant = data.get("plant") or data.get("Plant") or data.get("Site") or data.get("site") or data.get("exp_place") or ""
     model = data.get("model") or data.get("PumpModel") or data.get("cr_pump_model") or data.get("insp_sheet_model") or ""
     serial = data.get("serial_no") or data.get("SerialNo") or data.get("cr_pump_serial") or data.get("insp_sheet_serial") or ""
@@ -89,11 +149,7 @@ def build_gas_payload(ticket_no: str, data: Dict[str, Any], pdf_path: Optional[s
             try:
                 with open(pdf_path, "rb") as pf:
                     pdf_base64 = base64.b64encode(pf.read()).decode("utf-8")
-                orig_basename = os.path.basename(pdf_path)
-                if clean_cust and clean_cust in orig_basename:
-                    pdf_filename = orig_basename
-                else:
-                    pdf_filename = default_pdf_name
+                pdf_filename = default_pdf_name
             except Exception as e:
                 print(f"[GAS] Base64 PDF encode error: {e}")
 
@@ -102,6 +158,9 @@ def build_gas_payload(ticket_no: str, data: Dict[str, Any], pdf_path: Optional[s
         "request_no": ticket_no,
         "ticket_no": ticket_no,
         "status": status,
+        "sales_group": sales_group,
+        "group": sales_group,
+        "job_detail": sanitize_filename_part(job_detail, max_len=120),
         "customer": customer,
         "plant": plant,
         "model": model,

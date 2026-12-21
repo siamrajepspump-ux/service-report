@@ -4358,7 +4358,9 @@ function renderInspectionTable() {
 
           <input type="text" id="insp_in_a_${idx}" value="${inA}" placeholder="-" 
 
-                 onfocus="if(this.value==='-')this.value=''" onblur="if(!this.value.trim())this.value='-'"
+                 onfocus="if(this.value==='-')this.value=''" onblur="if(!this.value.trim()){this.value='-';}else{propagateInspIncoming(${idx}, 'a');}"
+
+                 onchange="propagateInspIncoming(${idx}, 'a')"
 
                  oninput="evaluateInspectionRow(${idx})" class="w-16 p-1 text-center border rounded font-mono text-xs focus:ring-2 focus:ring-red-500 bg-white shadow-sm">
 
@@ -4368,7 +4370,9 @@ function renderInspectionTable() {
 
           <input type="text" id="insp_in_b_${idx}" value="${inB}" placeholder="-" 
 
-                 onfocus="if(this.value==='-')this.value=''" onblur="if(!this.value.trim())this.value='-'"
+                 onfocus="if(this.value==='-')this.value=''" onblur="if(!this.value.trim()){this.value='-';}else{propagateInspIncoming(${idx}, 'b');}"
+
+                 onchange="propagateInspIncoming(${idx}, 'b')"
 
                  oninput="evaluateInspectionRow(${idx})" class="w-16 p-1 text-center border rounded font-mono text-xs focus:ring-2 focus:ring-red-500 bg-white shadow-sm">
 
@@ -4419,6 +4423,44 @@ function renderInspectionTable() {
 }
 
 
+
+function propagateInspIncoming(srcIdx, srcCol) {
+  const srcEl = document.getElementById(`insp_in_${srcCol}_${srcIdx}`);
+  if (!srcEl) return;
+
+  const raw = srcEl.value.trim();
+  if (!raw || raw === "-") {
+    evaluateInspectionRow(srcIdx);
+    return;
+  }
+  const val = typeof normalizeLeadingDecimalString === "function" ? normalizeLeadingDecimalString(raw) : raw;
+  if (srcEl.value !== val) srcEl.value = val;
+
+  const rows = (state.currentInspRows && state.currentInspRows.length > 0)
+    ? state.currentInspRows
+    : INSP_DEFAULT_ROWS;
+  const targetPart = rows[srcIdx]?.part;
+  if (!targetPart) {
+    evaluateInspectionRow(srcIdx);
+    return;
+  }
+
+  // Copy value to the other empty / "-" Incoming cells (A & B) of the same part (UPPER & LOWER)
+  rows.forEach((r, rIdx) => {
+    if (r.part !== targetPart) return;
+    ["a", "b"].forEach(col => {
+      if (rIdx === srcIdx && col === srcCol) return;
+      const el = document.getElementById(`insp_in_${col}_${rIdx}`);
+      if (el) {
+        const cur = el.value.trim();
+        if (!cur || cur === "-") {
+          el.value = val;
+        }
+      }
+    });
+    evaluateInspectionRow(rIdx);
+  });
+}
 
 function evaluateInspectionRow(idx) {
 

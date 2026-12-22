@@ -1,29 +1,45 @@
 /**
  * =============================================================================
  * SIAMRAJ SERVICE REPORT — Google Apps Script (Backend Database & Google Drive)
- * Version: 2.2.0
+ * Version: 2.3.0
  * =============================================================================
  *
- * หน้าที่ของสคริปต์นี้:
- * 1. บันทึกข้อมูลสรุปงานบริการลง Google Sheet แผ่น 'Service_Reports' และแยกแท็บตามกรุ๊ป (Group A, Group B, Group C, Group D, Group R, Group PD)
- * 2. อัปโหลดไฟล์ PDF ฉบับสมบูรณ์ไปเก็บใน Google Drive โฟลเดอร์ 'Service_Reports_PDF/{Group}' (ชื่อไฟล์: เลขRequest ชื่อบริษัท Detail.pdf)
- * 3. เก็บร่างเอกสาร (Draft JSON) ถาวรในโฟลเดอร์ 'Service_Reports_Data' เพื่อเปิดดู/แก้ไขข้ามเครื่องได้ตลอดไป
- * 4. เก็บไฟล์รูปถ่าย Photo Report ถาวรในโฟลเดอร์ 'Service_Reports_Photos/{RequestNo}' เพื่อเปิดดู/แก้ไขข้ามเครื่องได้แม้ Render รีสตาร์ท
+ * โครงสร้างโฟลเดอร์ใน Google Drive (รวมเป็นระเบียบใต้โฟลเดอร์หลักเดียว):
+ *   📁 Siamraj_Service_Report/
+ *    ├── 📊 Siamraj Service Report Database       (Google Sheet แยกแท็บ Group A, B, C, D, R, PD)
+ *    ├── 📁 01_Reports_PDF/                       (PDF ส่งลูกค้า แยกโฟลเดอร์ Group A..PD / Other)
+ *    │    └── Group A / ... / "{RequestNo} {ชื่อบริษัท} {Detail}.pdf"
+ *    ├── 📁 02_Photos/                            (รูป Photo Report แยกโฟลเดอร์ตามใบงาน)
+ *    │    └── "{RequestNo} {ชื่อบริษัท} {Detail}/"
+ *    └── 📁 03_System_Data/                       (ไฟล์ร่างงาน JSON Backup ของระบบ)
+ *
+ * ฟีเจอร์ใหม่ v2.3.0:
+ * - รวมทุกโฟลเดอร์และไฟล์ Sheet เข้าใต้โฟลเดอร์หลัก 'Siamraj_Service_Report' อัตโนมัติ (?action=reorganize_drive)
+ * - ตั้งชื่อโฟลเดอร์รูปถ่ายเป็น "{RequestNo} {ชื่อบริษัท} {Detail of work}" (แปลง "/" เป็น "-" เช่น Job 1/69 -> Job 1-69)
+ * - เปลี่ยนชื่อไฟล์ PDF และโฟลเดอร์รูปเดิมให้อัตโนมัติทันทีเมื่อแก้ไข Detail of work (ไม่สร้างซ้ำ)
  *
  * วิธีอัปเดต Deploy บน Google Apps Script:
  * 1. เปิดโปรเจกต์ Apps Script เดิม -> วางโค้ดนี้แทนที่ทั้งหมด -> กด Save (Ctrl+S)
- * 2. กดปุ่มสีน้ำเงิน "Deploy" (ทำให้ใช้งานได้) -> เลือก "Manage deployments" (จัดการการทำให้ใช้งานได้)
- * 3. กดไอคอนรูปดินสอ (Edit) ที่ Deployment เดิม -> ช่อง Version เลือก "New version" (เวอร์ชันใหม่) -> กด "Deploy"
+ * 2. กดปุ่มสีน้ำเงิน "Deploy" -> "Manage deployments"
+ * 3. กดรูปดินสอ (Edit) -> ช่อง Version เลือก "New version" -> กด "Deploy"
  *    (*ใช้ URL เดิมได้เลย ไม่ต้องแก้ URL ในแอป!)
  */
 
 const SPREADSHEET_ID_OR_URL = '';
 
+const APP_ROOT_FOLDER_NAME = 'Siamraj_Service_Report';
 const SHEET_NAME = 'Service_Reports';
-const FOLDER_NAME = 'Service_Reports_PDF';
-const DATA_FOLDER_NAME = 'Service_Reports_Data';
-const PHOTOS_ROOT_FOLDER_NAME = 'Service_Reports_Photos';
+const PDF_SUBFOLDER_NAME = '01_Reports_PDF';
+const PHOTOS_SUBFOLDER_NAME = '02_Photos';
+const DATA_SUBFOLDER_NAME = '03_System_Data';
+
+// Legacy top-level folder names (for seamless migration without losing any existing files)
+const LEGACY_PDF_FOLDER_NAME = 'Service_Reports_PDF';
+const LEGACY_PHOTOS_FOLDER_NAME = 'Service_Reports_Photos';
+const LEGACY_DATA_FOLDER_NAME = 'Service_Reports_Data';
+
 const VALID_GROUPS = ['Group A', 'Group B', 'Group C', 'Group D', 'Group R', 'Group PD'];
+const ALL_GROUP_FOLDERS = ['Group A', 'Group B', 'Group C', 'Group D', 'Group R', 'Group PD', 'Other'];
 
 function normalizeGroupName(rawGroup) {
   const s = String(rawGroup || '')
@@ -44,7 +60,15 @@ function normalizeGroupName(rawGroup) {
 }
 
 function sanitizeFilePart(val, maxLen) {
-  let s = String(val || '').replace(/[\r\n\t]+/g, ' ').replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim();
+  // Replace '/' and '\' with '-' so Job numbers like 'Job 1/69' stay readable as 'Job 1-69'
+  let s = String(val || '')
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/[\\/]+/g, '-')
+    .replace(/[:*?"<>|]/g, '')
+    .replace(/\s*-\s*/g, '-')
+    .replace(/-{2,}/g, '-')
+    .replace(/\s+/g, ' ')
+    .trim();
   s = s.replace(/^[\s.\-]+|[\s.\-]+$/g, '');
   if (!s || s === '-' || s.toLowerCase() === 'nan' || s.toLowerCase() === 'none') return '';
   if (maxLen && s.length > maxLen) {
@@ -54,6 +78,201 @@ function sanitizeFilePart(val, maxLen) {
     s = cut.replace(/[\s.\-_]+$/g, '');
   }
   return s;
+}
+
+function buildDisplayName(requestNo, customer, jobDetail) {
+  const cleanReq = sanitizeFilePart(requestNo);
+  const cleanCust = sanitizeFilePart(customer || '', 80);
+  const cleanDetail = sanitizeFilePart(jobDetail || '', 70);
+  const parts = [cleanReq, cleanCust, cleanDetail].filter(Boolean);
+  return parts.length ? parts.join(' ') : String(requestNo || '').trim();
+}
+
+function getOrCreateFolder(folderName, parentFolder) {
+  const scope = parentFolder || DriveApp;
+  const folders = scope.getFoldersByName(folderName);
+  if (folders.hasNext()) return folders.next();
+  return scope.createFolder(folderName);
+}
+
+function getAppRootFolder() {
+  const root = DriveApp.getRootFolder();
+  const existing = root.getFoldersByName(APP_ROOT_FOLDER_NAME);
+  if (existing.hasNext()) return existing.next();
+  const anywhere = DriveApp.getFoldersByName(APP_ROOT_FOLDER_NAME);
+  if (anywhere.hasNext()) return anywhere.next();
+  return root.createFolder(APP_ROOT_FOLDER_NAME);
+}
+
+function getManagedSubfolder(newName, legacyName) {
+  const appRoot = getAppRootFolder();
+  const inNew = appRoot.getFoldersByName(newName);
+  if (inNew.hasNext()) return inNew.next();
+
+  // Check if legacy folder exists inside appRoot or My Drive root -> adopt & move cleanly
+  const inRootLegacy = appRoot.getFoldersByName(legacyName);
+  if (inRootLegacy.hasNext()) {
+    const lf = inRootLegacy.next();
+    try { lf.setName(newName); } catch (e) {}
+    return lf;
+  }
+  const topLegacy = DriveApp.getRootFolder().getFoldersByName(legacyName);
+  if (topLegacy.hasNext()) {
+    const lf = topLegacy.next();
+    try {
+      lf.moveTo(appRoot);
+      lf.setName(newName);
+    } catch (e) {}
+    return lf;
+  }
+  return appRoot.createFolder(newName);
+}
+
+function getPdfRootFolder() {
+  return getManagedSubfolder(PDF_SUBFOLDER_NAME, LEGACY_PDF_FOLDER_NAME);
+}
+
+function getPhotosRootFolder() {
+  return getManagedSubfolder(PHOTOS_SUBFOLDER_NAME, LEGACY_PHOTOS_FOLDER_NAME);
+}
+
+function getDataRootFolder() {
+  return getManagedSubfolder(DATA_SUBFOLDER_NAME, LEGACY_DATA_FOLDER_NAME);
+}
+
+function mergeFolderContentsInto(srcFolder, dstFolder) {
+  let movedFiles = 0;
+  let movedFolders = 0;
+  const files = srcFolder.getFiles();
+  while (files.hasNext()) {
+    const f = files.next();
+    try {
+      f.moveTo(dstFolder);
+      movedFiles++;
+    } catch (e) {}
+  }
+  const subs = srcFolder.getFolders();
+  while (subs.hasNext()) {
+    const sf = subs.next();
+    const sname = sf.getName();
+    const existing = dstFolder.getFoldersByName(sname);
+    if (existing.hasNext()) {
+      const targetSub = existing.next();
+      if (targetSub.getId() !== sf.getId()) {
+        mergeFolderContentsInto(sf, targetSub);
+        try { sf.setTrashed(true); } catch (e) {}
+      }
+    } else {
+      try {
+        sf.moveTo(dstFolder);
+        movedFolders++;
+      } catch (e) {}
+    }
+  }
+  return { movedFiles: movedFiles, movedFolders: movedFolders };
+}
+
+function reorganizeDriveStructure() {
+  const appRoot = getAppRootFolder();
+  const pdfRoot = getPdfRootFolder();
+  const photosRoot = getPhotosRootFolder();
+  const dataRoot = getDataRootFolder();
+
+  const summary = {
+    app_root_name: appRoot.getName(),
+    app_root_url: appRoot.getUrl(),
+    pdf_folder_url: pdfRoot.getUrl(),
+    photos_folder_url: photosRoot.getUrl(),
+    data_folder_url: dataRoot.getUrl(),
+    merged_legacy_folders: [],
+    moved_spreadsheet: false,
+    renamed_photo_folders: 0
+  };
+
+  // Consolidate any duplicate legacy folders left in My Drive root
+  const legacyPairs = [
+    [LEGACY_PDF_FOLDER_NAME, pdfRoot],
+    [LEGACY_PHOTOS_FOLDER_NAME, photosRoot],
+    [LEGACY_DATA_FOLDER_NAME, dataRoot]
+  ];
+  for (let i = 0; i < legacyPairs.length; i++) {
+    const lname = legacyPairs[i][0];
+    const target = legacyPairs[i][1];
+    const dupIt = DriveApp.getRootFolder().getFoldersByName(lname);
+    while (dupIt.hasNext()) {
+      const dup = dupIt.next();
+      if (dup.getId() !== target.getId()) {
+        const m = mergeFolderContentsInto(dup, target);
+        try { dup.setTrashed(true); } catch (e) {}
+        summary.merged_legacy_folders.push({ name: lname, movedFiles: m.movedFiles, movedFolders: m.movedFolders });
+      }
+    }
+  }
+
+  // Move Spreadsheet into appRoot if it's sitting loose in My Drive root
+  try {
+    const ss = getSpreadsheet();
+    const ssFile = DriveApp.getFileById(ss.getId());
+    let alreadyInside = false;
+    const parents = ssFile.getParents();
+    while (parents.hasNext()) {
+      if (parents.next().getId() === appRoot.getId()) {
+        alreadyInside = true;
+        break;
+      }
+    }
+    if (!alreadyInside) {
+      ssFile.moveTo(appRoot);
+      summary.moved_spreadsheet = true;
+    }
+    summary.spreadsheet_url = ss.getUrl();
+  } catch (se) {}
+
+  // Ensure all 6 Group sheets & Group subfolders exist inside 01_Reports_PDF
+  ensureAllGroupStructures();
+
+  // Also upgrade existing photo folder names using Sheet/Draft metadata if they are currently just "{RequestNo}"
+  try {
+    const ss = getSpreadsheet();
+    const sheet = setupSheet(SHEET_NAME);
+    const metaByReq = {};
+    const lastRow = sheet.getLastRow();
+    if (lastRow > 1) {
+      const rows = sheet.getRange(2, 3, lastRow - 1, 2).getValues();
+      for (let r = 0; r < rows.length; r++) {
+        const req = String(rows[r][0] || '').trim();
+        const cust = String(rows[r][1] || '').trim();
+        if (req) metaByReq[req] = { customer: cust, job_detail: '' };
+      }
+    }
+    // Enrich job_detail from 03_System_Data JSON drafts
+    const pSubs = photosRoot.getFolders();
+    while (pSubs.hasNext()) {
+      const pf = pSubs.next();
+      const curName = pf.getName().trim();
+      if (/^[A-Za-z0-9\-_]+$/.test(curName)) {
+        let cust = (metaByReq[curName] && metaByReq[curName].customer) ? metaByReq[curName].customer : '';
+        let det = '';
+        const draftStr = readTextFile(dataRoot, `${curName}_data.json`);
+        if (draftStr) {
+          try {
+            const dj = JSON.parse(draftStr);
+            cust = dj.customer || dj.Customer || cust;
+            det = dj.job_detail || dj.Detail || dj.ProblemDetail || '';
+          } catch (je) {}
+        }
+        const newName = buildDisplayName(curName, cust, det);
+        if (newName && newName !== curName) {
+          try {
+            pf.setName(newName);
+            summary.renamed_photo_folders++;
+          } catch (re) {}
+        }
+      }
+    }
+  } catch (e) {}
+
+  return summary;
 }
 
 function getSpreadsheet() {
@@ -75,7 +294,11 @@ function getSpreadsheet() {
       return SpreadsheetApp.open(files.next());
     }
   } catch (e) {}
-  return SpreadsheetApp.create('Siamraj Service Report Database');
+  const created = SpreadsheetApp.create('Siamraj Service Report Database');
+  try {
+    DriveApp.getFileById(created.getId()).moveTo(getAppRootFolder());
+  } catch (e) {}
+  return created;
 }
 
 function setupSheet(targetSheetName) {
@@ -131,7 +354,6 @@ function setupSheet(targetSheetName) {
     sheet.setColumnWidth(14, 160);
     sheet.setColumnWidth(15, 110);
   } else if (sheet.getLastColumn() < headers.length) {
-    // Upgrade existing 14-column sheet smoothly by adding Column 15 header
     sheet.getRange(1, 15)
       .setValue(headers[14])
       .setBackground(headerBg)
@@ -157,7 +379,6 @@ function upsertRowInSheet(sheet, requestNo, rowValues, hasNewPdf) {
   }
 
   const finalRow = rowValues.slice();
-  // Preserve existing Drive PDF link if this sync is only a Draft save without PDF
   if (rowIndex > 1 && !hasNewPdf) {
     const existingPdfLink = sheet.getRange(rowIndex, 13).getValue();
     if (existingPdfLink) {
@@ -177,7 +398,7 @@ function upsertRowInSheet(sheet, requestNo, rowValues, hasNewPdf) {
 function ensureAllGroupStructures() {
   const ss = getSpreadsheet();
   setupSheet(SHEET_NAME);
-  const rootPdfFolder = getOrCreateFolder(FOLDER_NAME);
+  const rootPdfFolder = getPdfRootFolder();
   const groupFolderUrls = {};
   for (let i = 0; i < VALID_GROUPS.length; i++) {
     const gName = VALID_GROUPS[i];
@@ -186,22 +407,129 @@ function ensureAllGroupStructures() {
     groupFolderUrls[gName] = gf.getUrl();
   }
   return {
+    app_root_url: getAppRootFolder().getUrl(),
     spreadsheet_url: ss.getUrl(),
     folder_url: rootPdfFolder.getUrl(),
+    photos_folder_url: getPhotosRootFolder().getUrl(),
     group_folders: groupFolderUrls
   };
 }
 
-function getOrCreateFolder(folderName, parentFolder) {
-  const scope = parentFolder || DriveApp;
-  const folders = scope.getFoldersByName(folderName);
-  if (folders.hasNext()) return folders.next();
-  return scope.createFolder(folderName);
+function findTicketPhotoFolder(ticketNo) {
+  const cleanTicket = String(ticketNo || '').trim();
+  if (!cleanTicket) return null;
+  const root = getPhotosRootFolder();
+
+  // 1. Exact match (legacy folder named just "{RequestNo}")
+  const exact = root.getFoldersByName(cleanTicket);
+  if (exact.hasNext()) return exact.next();
+
+  // 2. Prefix match ("{RequestNo} ...") for folders named "{RequestNo} {Customer} {Detail}"
+  const prefix = cleanTicket + ' ';
+  const all = root.getFolders();
+  while (all.hasNext()) {
+    const f = all.next();
+    if (f.getName().indexOf(prefix) === 0) {
+      return f;
+    }
+  }
+  return null;
 }
 
-function getTicketPhotoFolder(ticketNo) {
-  const root = getOrCreateFolder(PHOTOS_ROOT_FOLDER_NAME);
-  return getOrCreateFolder(String(ticketNo).trim(), root);
+function getTicketPhotoFolder(ticketNo, customer, jobDetail, createIfMissing) {
+  const cleanTicket = String(ticketNo || '').trim();
+  const shouldCreate = (createIfMissing !== false);
+  const root = getPhotosRootFolder();
+  const existing = findTicketPhotoFolder(cleanTicket);
+
+  const hasMeta = Boolean(sanitizeFilePart(customer || '') || sanitizeFilePart(jobDetail || ''));
+  const targetName = hasMeta ? buildDisplayName(cleanTicket, customer, jobDetail) : cleanTicket;
+
+  if (existing) {
+    if (hasMeta && targetName && existing.getName() !== targetName) {
+      try {
+        existing.setName(targetName);
+      } catch (e) {}
+    }
+    return existing;
+  }
+
+  if (!shouldCreate) return null;
+  return root.createFolder(targetName || cleanTicket);
+}
+
+function isMatchingRequestPdf(fileName, requestNo) {
+  const name = String(fileName || '');
+  return (
+    name.indexOf(`${requestNo} `) === 0 ||
+    name === `${requestNo}.pdf` ||
+    name.indexOf(`SERVICE_REPORT_${requestNo}`) === 0
+  );
+}
+
+function findExistingPdfFilesForRequest(requestNo) {
+  const pdfRoot = getPdfRootFolder();
+  const matches = [];
+  const checkFolder = function(folder) {
+    const it = folder.getFiles();
+    while (it.hasNext()) {
+      const f = it.next();
+      if (isMatchingRequestPdf(f.getName(), requestNo)) {
+        matches.push({ file: f, folder: folder });
+      }
+    }
+  };
+  checkFolder(pdfRoot);
+  const subIt = pdfRoot.getFolders();
+  while (subIt.hasNext()) {
+    checkFolder(subIt.next());
+  }
+  return matches;
+}
+
+function renameExistingPdfAndPhotoFolder(requestNo, customer, jobDetail, groupName) {
+  const cleanTicket = String(requestNo || '').trim();
+  if (!cleanTicket) return { pdfRenamed: false, photoFolderRenamed: false };
+
+  const displayName = buildDisplayName(cleanTicket, customer, jobDetail);
+  const targetPdfName = displayName + '.pdf';
+  let pdfRenamed = false;
+  let photoFolderRenamed = false;
+
+  // 1. Rename existing PDF (and move into target group folder if group changed)
+  if (displayName && displayName !== cleanTicket) {
+    const pdfRoot = getPdfRootFolder();
+    const targetGroupFolder = groupName ? getOrCreateFolder(normalizeGroupName(groupName), pdfRoot) : null;
+    const existingPdfs = findExistingPdfFilesForRequest(cleanTicket);
+    for (let i = 0; i < existingPdfs.length; i++) {
+      const ef = existingPdfs[i].file;
+      const curFolder = existingPdfs[i].folder;
+      try {
+        if (ef.getName() !== targetPdfName) {
+          ef.setName(targetPdfName);
+          pdfRenamed = true;
+        }
+        if (targetGroupFolder && curFolder.getId() !== targetGroupFolder.getId()) {
+          ef.moveTo(targetGroupFolder);
+        }
+      } catch (e) {}
+    }
+
+    // 2. Rename existing Photo folder (if it exists)
+    const pFolder = findTicketPhotoFolder(cleanTicket);
+    if (pFolder && pFolder.getName() !== displayName) {
+      try {
+        pFolder.setName(displayName);
+        photoFolderRenamed = true;
+      } catch (e) {}
+    }
+  }
+
+  return {
+    pdfRenamed: pdfRenamed,
+    photoFolderRenamed: photoFolderRenamed,
+    new_name: displayName
+  };
 }
 
 function writeTextFile(folder, fileName, contentStr, mimeType) {
@@ -231,17 +559,40 @@ function doPost(e) {
 
     const data = JSON.parse(e.postData.contents);
     const action = String(data.action || 'sync_report').trim();
-    const requestNo = String(data.request_no || data.ticket_no || '').trim();
 
+    // -------------------------------------------------------------------------
+    // ACTION: batch_rename_from_crm (Auto-rename existing PDFs & Photo folders when CRM Detail updates)
+    // -------------------------------------------------------------------------
+    if (action === 'batch_rename_from_crm') {
+      const items = Array.isArray(data.items) ? data.items : [];
+      let renamedPdfs = 0;
+      let renamedPhotoFolders = 0;
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i];
+        if (!it || !it.request_no) continue;
+        const r = renameExistingPdfAndPhotoFolder(it.request_no, it.customer || '', it.job_detail || '', it.sales_group || '');
+        if (r.pdfRenamed) renamedPdfs++;
+        if (r.photoFolderRenamed) renamedPhotoFolders++;
+      }
+      return jsonOut({
+        ok: true,
+        action: 'batch_rename_from_crm',
+        checked: items.length,
+        renamed_pdfs: renamedPdfs,
+        renamed_photo_folders: renamedPhotoFolders
+      });
+    }
+
+    const requestNo = String(data.request_no || data.ticket_no || '').trim();
     if (!requestNo) {
       return jsonOut({ ok: false, error: 'Missing request_no / ticket_no' });
     }
 
     // -------------------------------------------------------------------------
-    // ACTION: upload_photo (Permanent cloud backup of Photo Report JPEG)
+    // ACTION: upload_photo (Permanent cloud backup in 02_Photos/{Req} {Customer} {Detail})
     // -------------------------------------------------------------------------
     if (action === 'upload_photo') {
-      const folder = getTicketPhotoFolder(requestNo);
+      const folder = getTicketPhotoFolder(requestNo, data.customer || '', data.job_detail || '', true);
       const filename = String(data.filename || '').trim();
       const b64 = String(data.image_base64 || '').trim();
       if (!filename || !b64) {
@@ -258,7 +609,6 @@ function doPost(e) {
         file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
       } catch (se) {}
 
-      // Update photos.json metadata if provided
       if (data.photos_meta) {
         writeTextFile(folder, 'photos.json', JSON.stringify(data.photos_meta, null, 2), 'application/json');
       }
@@ -267,6 +617,8 @@ function doPost(e) {
         ok: true,
         action: 'upload_photo',
         ticket_no: requestNo,
+        folder_name: folder.getName(),
+        folder_url: folder.getUrl(),
         filename: filename,
         drive_file_id: file.getId(),
         drive_url: file.getUrl()
@@ -274,10 +626,10 @@ function doPost(e) {
     }
 
     // -------------------------------------------------------------------------
-    // ACTION: save_photo_meta (Sync captions, order, covers, recommended)
+    // ACTION: save_photo_meta (Sync captions, order, covers, recommended & folder name)
     // -------------------------------------------------------------------------
     if (action === 'save_photo_meta') {
-      const folder = getTicketPhotoFolder(requestNo);
+      const folder = getTicketPhotoFolder(requestNo, data.customer || '', data.job_detail || '', true);
       if (data.photos_meta !== undefined && data.photos_meta !== null) {
         writeTextFile(folder, 'photos.json', JSON.stringify(data.photos_meta, null, 2), 'application/json');
       }
@@ -287,86 +639,76 @@ function doPost(e) {
       if (data.recommended !== undefined && data.recommended !== null) {
         writeTextFile(folder, 'recommended.txt', String(data.recommended), 'text/plain');
       }
-      return jsonOut({ ok: true, action: 'save_photo_meta', ticket_no: requestNo });
+      return jsonOut({ ok: true, action: 'save_photo_meta', ticket_no: requestNo, folder_name: folder.getName() });
     }
 
     // -------------------------------------------------------------------------
     // ACTION: delete_photo (Remove photo from Drive folder & update meta)
     // -------------------------------------------------------------------------
     if (action === 'delete_photo') {
-      const folder = getTicketPhotoFolder(requestNo);
-      const filename = String(data.filename || '').trim();
-      if (filename) {
-        const oldFiles = folder.getFilesByName(filename);
-        while (oldFiles.hasNext()) oldFiles.next().setTrashed(true);
+      const folder = getTicketPhotoFolder(requestNo, data.customer || '', data.job_detail || '', false);
+      if (folder) {
+        const filename = String(data.filename || '').trim();
+        if (filename) {
+          const oldFiles = folder.getFilesByName(filename);
+          while (oldFiles.hasNext()) oldFiles.next().setTrashed(true);
+        }
+        if (data.photos_meta !== undefined && data.photos_meta !== null) {
+          writeTextFile(folder, 'photos.json', JSON.stringify(data.photos_meta, null, 2), 'application/json');
+        }
       }
-      if (data.photos_meta !== undefined && data.photos_meta !== null) {
-        writeTextFile(folder, 'photos.json', JSON.stringify(data.photos_meta, null, 2), 'application/json');
-      }
-      return jsonOut({ ok: true, action: 'delete_photo', ticket_no: requestNo, filename: filename });
+      return jsonOut({ ok: true, action: 'delete_photo', ticket_no: requestNo, filename: data.filename || '' });
     }
 
     // -------------------------------------------------------------------------
     // ACTION: clear_draft (Remove saved draft JSON when user clears all forms)
     // -------------------------------------------------------------------------
     if (action === 'clear_draft') {
-      const dataFolder = getOrCreateFolder(DATA_FOLDER_NAME);
+      const dataFolder = getDataRootFolder();
       const oldJsonFiles = dataFolder.getFilesByName(`${requestNo}_data.json`);
       while (oldJsonFiles.hasNext()) oldJsonFiles.next().setTrashed(true);
       return jsonOut({ ok: true, action: 'clear_draft', ticket_no: requestNo });
     }
 
     // -------------------------------------------------------------------------
-    // ACTION: sync_report (Default: Save draft/submitted JSON + PDF in Group Folder + Master & Group Sheet)
+    // ACTION: sync_report (Save draft/submitted JSON + PDF in 01_Reports_PDF/{Group} + Auto-rename!)
     // -------------------------------------------------------------------------
     const ss = getSpreadsheet();
     const sheet = setupSheet(SHEET_NAME);
     const groupName = normalizeGroupName(data.sales_group || data.group || '');
     const groupSheet = setupSheet(groupName);
 
-    // 0. Save full draft/report JSON to Google Drive folder 'Service_Reports_Data'
+    // 0. Save full draft/report JSON to '03_System_Data'
     if (data.raw_json || data.raw_data || data.draft_json) {
       try {
-        const dataFolder = getOrCreateFolder(DATA_FOLDER_NAME);
+        const dataFolder = getDataRootFolder();
         let rawStr = data.raw_json;
         if (!rawStr) {
           rawStr = JSON.stringify(data.draft_json || data.raw_data || data);
         }
         writeTextFile(dataFolder, `${requestNo}_data.json`, rawStr, 'application/json');
-      } catch (errJson) {
-        // notice
-      }
+      } catch (errJson) {}
     }
 
-    // 1. Upload PDF to Google Drive subfolder 'Service_Reports_PDF/{Group}' if base64 provided
+    const displayName = buildDisplayName(requestNo, data.customer || '', data.job_detail || '');
+    const defaultName = displayName + '.pdf';
+    const fileName = data.pdf_filename || defaultName;
+
+    // 1. Upload new PDF OR auto-rename existing PDF & Photo folder when Detail/Customer changes
     let drivePdfUrl = '';
     let groupFolderUrl = '';
+    let renameInfo = { pdfRenamed: false, photoFolderRenamed: false };
+
     if (data.pdf_base64) {
       try {
-        const rootFolder = getOrCreateFolder(FOLDER_NAME);
+        const rootFolder = getPdfRootFolder();
         const groupFolder = getOrCreateFolder(groupName, rootFolder);
         groupFolderUrl = groupFolder.getUrl();
 
-        const cleanReq = sanitizeFilePart(requestNo);
-        const cleanCust = sanitizeFilePart(data.customer || '', 80);
-        const cleanDetail = sanitizeFilePart(data.job_detail || '', 70);
-        const nameParts = [cleanReq, cleanCust, cleanDetail].filter(Boolean);
-        const defaultName = (nameParts.length ? nameParts.join(' ') : requestNo) + '.pdf';
-        const fileName = data.pdf_filename || defaultName;
-
-        // Trash any older PDF for this same Request No. in the group folder to avoid duplicate versions
-        const existingIt = groupFolder.getFiles();
-        while (existingIt.hasNext()) {
-          const ef = existingIt.next();
-          const ename = ef.getName();
-          if (
-            ename === fileName ||
-            ename.indexOf(`${requestNo} `) === 0 ||
-            ename === `${requestNo}.pdf` ||
-            ename.indexOf(`SERVICE_REPORT_${requestNo}`) === 0
-          ) {
-            ef.setTrashed(true);
-          }
+        // Trash any older PDF for this Request No. across ALL group folders so no duplicate remains
+        const oldMatches = findExistingPdfFilesForRequest(requestNo);
+        for (let i = 0; i < oldMatches.length; i++) {
+          try { oldMatches[i].file.setTrashed(true); } catch (te) {}
         }
 
         const decoded = Utilities.base64Decode(data.pdf_base64);
@@ -374,9 +716,21 @@ function doPost(e) {
         const file = groupFolder.createFile(blob);
         file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
         drivePdfUrl = file.getUrl();
+
+        // Also keep the Photo folder name synced with the latest Customer + Detail of work
+        const pFolder = findTicketPhotoFolder(requestNo);
+        if (pFolder && displayName && pFolder.getName() !== displayName) {
+          try {
+            pFolder.setName(displayName);
+            renameInfo.photoFolderRenamed = true;
+          } catch (pe) {}
+        }
       } catch (errUpload) {
         drivePdfUrl = 'Upload notice: ' + errUpload.toString();
       }
+    } else {
+      // Draft save / detail update without new PDF -> still auto-rename existing PDF & Photo folder!
+      renameInfo = renameExistingPdfAndPhotoFolder(requestNo, data.customer || '', data.job_detail || '', groupName);
     }
 
     const nowStr = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'dd/MM/yyyy HH:mm:ss');
@@ -400,7 +754,7 @@ function doPost(e) {
 
     const hasNewPdf = Boolean(drivePdfUrl || data.pdf_url);
 
-    // 2. Upsert into Master 'Service_Reports' sheet AND dedicated Group sheet (Group A/B/C/D/R/PD/Other)
+    // 2. Upsert into Master 'Service_Reports' sheet AND dedicated Group sheet
     const rowIndex = upsertRowInSheet(sheet, requestNo, rowValues, hasNewPdf);
     const groupRowIndex = upsertRowInSheet(groupSheet, requestNo, rowValues, hasNewPdf);
 
@@ -408,6 +762,9 @@ function doPost(e) {
       ok: true,
       request_no: requestNo,
       group: groupName,
+      display_name: displayName,
+      pdf_renamed: renameInfo.pdfRenamed,
+      photo_folder_renamed: renameInfo.photoFolderRenamed,
       row: rowIndex,
       group_row: groupRowIndex,
       drive_pdf_url: drivePdfUrl,
@@ -428,10 +785,18 @@ function doGet(e) {
     const ticket = String(params.ticket_no || params.request_no || '').trim();
 
     // -------------------------------------------------------------------------
+    // ACTION: reorganize_drive (One-click migration of all loose folders into Siamraj_Service_Report/)
+    // -------------------------------------------------------------------------
+    if (action === 'reorganize_drive') {
+      const summary = reorganizeDriveStructure();
+      return jsonOut({ ok: true, action: 'reorganize_drive', summary: summary });
+    }
+
+    // -------------------------------------------------------------------------
     // ACTION: get_draft (Recover full draft JSON from Google Drive)
     // -------------------------------------------------------------------------
     if (action === 'get_draft' && ticket) {
-      const dataFolder = getOrCreateFolder(DATA_FOLDER_NAME);
+      const dataFolder = getDataRootFolder();
       const content = readTextFile(dataFolder, `${ticket}_data.json`);
       if (content) {
         return ContentService.createTextOutput(content).setMimeType(ContentService.MimeType.JSON);
@@ -443,33 +808,36 @@ function doGet(e) {
     // ACTION: get_photos (Recover Photo Report metadata, covers & recommended)
     // -------------------------------------------------------------------------
     if (action === 'get_photos' && ticket) {
-      const root = getOrCreateFolder(PHOTOS_ROOT_FOLDER_NAME);
-      const subFolders = root.getFoldersByName(ticket);
-      if (!subFolders.hasNext()) {
+      const folder = findTicketPhotoFolder(ticket);
+      if (!folder) {
         return jsonOut({ ok: true, ticket_no: ticket, photos: [], covers: null, recommended: '' });
       }
-      const folder = subFolders.next();
 
       let photos = [];
       const metaStr = readTextFile(folder, 'photos.json');
       if (metaStr) {
         try { photos = JSON.parse(metaStr); } catch (pe) { photos = []; }
-      } else {
-        // Fallback: synthesize list from actual JPEG files in Drive folder
-        const it = folder.getFiles();
-        while (it.hasNext()) {
-          const f = it.next();
-          const fn = f.getName();
-          if (/\.(jpg|jpeg|png)$/i.test(fn)) {
-            photos.push({
-              id: fn.replace(/\.[^.]+$/, ''),
-              filename: fn,
-              category: 'General',
-              caption: '',
-              cover_id: 'cover_1',
-              url: `/api/photos/view/${ticket}/${fn}`
-            });
-          }
+      }
+
+      // Also scan actual image files in Drive folder so even photos missing from photos.json are recovered!
+      const knownFiles = {};
+      for (let i = 0; i < photos.length; i++) {
+        if (photos[i] && photos[i].filename) knownFiles[photos[i].filename] = true;
+      }
+      const it = folder.getFiles();
+      while (it.hasNext()) {
+        const f = it.next();
+        const fn = f.getName();
+        if (/\.(jpg|jpeg|png)$/i.test(fn) && !knownFiles[fn]) {
+          photos.push({
+            id: fn.replace(/\.[^.]+$/, ''),
+            filename: fn,
+            category: 'General',
+            caption: '',
+            cover_id: 'pump_1',
+            url: `/api/photos/view/${ticket}/${fn}`
+          });
+          knownFiles[fn] = true;
         }
       }
 
@@ -484,6 +852,8 @@ function doGet(e) {
       return jsonOut({
         ok: true,
         ticket_no: ticket,
+        folder_name: folder.getName(),
+        folder_url: folder.getUrl(),
         photos: photos,
         covers: covers,
         recommended: recStr
@@ -495,12 +865,10 @@ function doGet(e) {
     // -------------------------------------------------------------------------
     if (action === 'get_photo_data' && ticket && params.filename) {
       const filename = String(params.filename).trim();
-      const root = getOrCreateFolder(PHOTOS_ROOT_FOLDER_NAME);
-      const subFolders = root.getFoldersByName(ticket);
-      if (!subFolders.hasNext()) {
+      const folder = findTicketPhotoFolder(ticket);
+      if (!folder) {
         return jsonOut({ ok: false, error: 'Ticket photo folder not found' });
       }
-      const folder = subFolders.next();
       const files = folder.getFilesByName(filename);
       if (!files.hasNext()) {
         return jsonOut({ ok: false, error: 'Photo file not found in Drive' });
@@ -518,15 +886,17 @@ function doGet(e) {
     }
 
     // -------------------------------------------------------------------------
-    // ACTION: init_groups (Create all 6 Group tabs in Sheet + 6 Group folders in Drive)
+    // ACTION: init_groups (Create unified root + all 6 Group tabs & folders)
     // -------------------------------------------------------------------------
     if (action === 'init_groups') {
       const info = ensureAllGroupStructures();
       return jsonOut({
         ok: true,
         groups: VALID_GROUPS,
+        app_root_url: info.app_root_url,
         spreadsheet_url: info.spreadsheet_url,
         folder_url: info.folder_url,
+        photos_folder_url: info.photos_folder_url,
         group_folders: info.group_folders
       });
     }
@@ -537,7 +907,7 @@ function doGet(e) {
     if (action === 'list_reports') {
       const ss = getSpreadsheet();
       const sheet = setupSheet(SHEET_NAME);
-      const pdfFolder = getOrCreateFolder(FOLDER_NAME);
+      const pdfFolder = getPdfRootFolder();
       const lastRow = sheet.getLastRow();
       const lastCol = Math.max(14, Math.min(15, sheet.getLastColumn()));
       const reports = [];
@@ -555,7 +925,6 @@ function doGet(e) {
             lastUpd = Utilities.formatDate(rawDateCell, 'Asia/Bangkok', 'yyyy-MM-dd HH:mm');
           } else {
             const s = String(rawDateCell).trim();
-            // Convert "dd/MM/yyyy HH:mm:ss" -> "yyyy-MM-dd HH:mm" for proper chronological sorting
             const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/);
             if (m) {
               const dd = ('0' + m[1]).slice(-2);
@@ -588,6 +957,7 @@ function doGet(e) {
       return jsonOut({
         ok: true,
         reports: reports,
+        app_root_url: getAppRootFolder().getUrl(),
         spreadsheet_url: ss.getUrl(),
         folder_url: pdfFolder.getUrl(),
         total_records: reports.length
@@ -597,20 +967,31 @@ function doGet(e) {
     // Default health check
     const ss = getSpreadsheet();
     const sheet = setupSheet(SHEET_NAME);
-    const pdfFolder = getOrCreateFolder(FOLDER_NAME);
+    const appRoot = getAppRootFolder();
+    const pdfFolder = getPdfRootFolder();
+    const photosFolder = getPhotosRootFolder();
     const count = Math.max(0, sheet.getLastRow() - 1);
     return jsonOut({
       ok: true,
-      version: '2.2.0',
+      version: '2.3.0',
       service: 'Siamraj Service Report GAS Database API',
       status: 'online',
       groups: VALID_GROUPS,
-      features: ['init_groups', 'group_folders', 'group_sheets', 'list_reports', 'get_draft', 'upload_photo', 'get_photos', 'get_photo_data', 'save_photo_meta', 'delete_photo', 'clear_draft'],
+      features: [
+        'unified_app_root', 'reorganize_drive', 'auto_rename_on_detail_update',
+        'batch_rename_from_crm', 'named_photo_folders', 'init_groups',
+        'group_folders', 'group_sheets', 'list_reports', 'get_draft',
+        'upload_photo', 'get_photos', 'get_photo_data', 'save_photo_meta',
+        'delete_photo', 'clear_draft'
+      ],
+      app_root_name: appRoot.getName(),
+      app_root_url: appRoot.getUrl(),
       spreadsheet_name: ss.getName(),
       spreadsheet_url: ss.getUrl(),
       folder_url: pdfFolder.getUrl(),
+      photos_folder_url: photosFolder.getUrl(),
       sheet_name: SHEET_NAME,
-      folder_name: FOLDER_NAME,
+      folder_name: PDF_SUBFOLDER_NAME,
       total_records: count,
       timestamp: new Date().toISOString()
     });

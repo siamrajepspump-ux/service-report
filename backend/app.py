@@ -662,9 +662,43 @@ def get_ticket(ticket_no: str):
 
 def reload_tickets():
 
-    """Force reload tickets from Google Drive"""
+    """Force reload tickets from Google Drive and auto-rename existing Drive PDFs/Photo folders if CRM Detail changed."""
 
     tickets = load_crm_cache(force=True)
+
+    # Background sync: if Detail of work changed in CRM (e.g. 'ถอดตรวจเช็ค' -> 'ถอดตรวจเช็ค Job 1/69'),
+    # automatically rename existing PDFs and Photo folders in Google Drive!
+    def _bg_sync_crm_names(cached_tickets):
+        try:
+            cloud = gas_sync.list_reports_from_gas()
+            existing_reqs = {str(r.get("ticket_no", "")).strip() for r in (cloud.get("reports") or []) if r.get("ticket_no")}
+            rename_items = []
+            for t in (cached_tickets or []):
+                req = str(t.get("RequestNo") or t.get("TicketNo") or "").strip()
+                if not req:
+                    continue
+                if existing_reqs and req not in existing_reqs:
+                    continue
+                ctx = {}
+                grp, det = _enrich_report_group_and_detail(req, ctx)
+                cust = ctx.get("customer") or t.get("Customer") or t.get("Organization Name") or ""
+                if cust or det:
+                    rename_items.append({
+                        "request_no": req,
+                        "customer": cust,
+                        "job_detail": det,
+                        "sales_group": grp
+                    })
+            if rename_items:
+                gas_sync.batch_rename_from_crm(rename_items, async_mode=False)
+        except Exception as re_err:
+            print(f"[ReloadTickets] Background Drive auto-rename notice: {re_err}")
+
+    try:
+        import threading
+        threading.Thread(target=_bg_sync_crm_names, args=(list(tickets or []),), daemon=True).start()
+    except Exception:
+        pass
 
     target_path = PRIMARY_TICKETS_CSV if os.path.exists(PRIMARY_TICKETS_CSV) else FALLBACK_TICKETS_CSV
 
@@ -679,6 +713,12 @@ def reload_tickets():
         "timestamp": datetime.now().isoformat()
 
     }
+
+
+@app.post("/api/gas/reorganize-drive")
+def reorganize_drive_folders():
+    """Organize all loose app folders in Google Drive under Siamraj_Service_Report/."""
+    return gas_sync.reorganize_drive_via_gas()
 
 
 
@@ -2983,11 +3023,18 @@ async def update_photo_meta(ticket_no: str, payload: Dict[str, Any] = Body(...))
 
     # Sync updated photo metadata, covers, and recommended to Google Drive permanently
     try:
+        p_ctx: Dict[str, Any] = {
+            "customer": payload.get("customer") or "",
+            "job_detail": payload.get("job_detail") or "",
+        }
+        _, p_det = _enrich_report_group_and_detail(ticket, p_ctx)
         gas_sync.sync_photo_meta_to_drive(
             ticket,
             photos_meta=updated_photos,
             covers=payload.get("covers"),
             recommended=payload.get("recommended"),
+            customer=p_ctx.get("customer") or "",
+            job_detail=p_det or p_ctx.get("job_detail") or "",
             async_mode=True
         )
     except Exception as ge:
@@ -3184,9 +3231,19 @@ async def upload_photo(
 
         json.dump(photos_meta, f, ensure_ascii=False, indent=2)
 
-    # Permanent cloud backup to Google Drive (survives Render restarts & enables cross-device Photo Report editing)
+    # Permanent cloud backup to Google Drive (named "{RequestNo} {Customer} {Detail}")
     try:
-        gas_sync.upload_photo_to_drive(ticket, saved_filename, saved_path, photos_meta=photos_meta, async_mode=True)
+        p_ctx: Dict[str, Any] = {}
+        _, p_det = _enrich_report_group_and_detail(ticket, p_ctx)
+        gas_sync.upload_photo_to_drive(
+            ticket,
+            saved_filename,
+            saved_path,
+            photos_meta=photos_meta,
+            customer=p_ctx.get("customer") or "",
+            job_detail=p_det or p_ctx.get("job_detail") or "",
+            async_mode=True
+        )
     except Exception as ge:
         print(f"[PhotoUpload] GAS backup notice: {ge}")
 

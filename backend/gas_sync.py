@@ -48,7 +48,11 @@ def sanitize_filename_part(name: Any, max_len: Optional[int] = None) -> str:
     if not name:
         return ""
     raw = str(name).replace("\r", " ").replace("\n", " ").replace("\t", " ")
-    cleaned = "".join(c for c in raw if c not in r'\/:*?"<>|')
+    # Convert '/' and '\' to '-' so Job numbers like 'Job 1/69' stay readable as 'Job 1-69'
+    raw = raw.replace("/", "-").replace("\\", "-")
+    cleaned = "".join(c for c in raw if c not in r':*?"<>|')
+    while "--" in cleaned:
+        cleaned = cleaned.replace("--", "-")
     cleaned = " ".join(cleaned.split()).strip(" .-")
     if cleaned in ("", "-", "nan", "none", "None"):
         return ""
@@ -262,7 +266,15 @@ def _post_gas_action(payload: Dict[str, Any], async_mode: bool = True, timeout: 
     return _run()
 
 
-def upload_photo_to_drive(ticket_no: str, filename: str, file_path: str, photos_meta: Optional[list] = None, async_mode: bool = True) -> Dict[str, Any]:
+def upload_photo_to_drive(
+    ticket_no: str,
+    filename: str,
+    file_path: str,
+    photos_meta: Optional[list] = None,
+    customer: str = "",
+    job_detail: str = "",
+    async_mode: bool = True,
+) -> Dict[str, Any]:
     """Backup an uploaded Photo Report JPEG to Google Drive so it survives Render restarts & works cross-device."""
     if not file_path or not os.path.exists(file_path):
         return {"ok": False, "error": "Local photo file missing"}
@@ -282,6 +294,8 @@ def upload_photo_to_drive(ticket_no: str, filename: str, file_path: str, photos_
     payload = {
         "action": "upload_photo",
         "ticket_no": ticket_no.strip(),
+        "customer": sanitize_filename_part(customer, max_len=80),
+        "job_detail": sanitize_filename_part(job_detail, max_len=70),
         "filename": filename,
         "image_base64": b64,
         "photos_meta": clean_meta
@@ -289,7 +303,15 @@ def upload_photo_to_drive(ticket_no: str, filename: str, file_path: str, photos_
     return _post_gas_action(payload, async_mode=async_mode, timeout=60)
 
 
-def sync_photo_meta_to_drive(ticket_no: str, photos_meta: Optional[list] = None, covers: Optional[Any] = None, recommended: Optional[str] = None, async_mode: bool = True) -> Dict[str, Any]:
+def sync_photo_meta_to_drive(
+    ticket_no: str,
+    photos_meta: Optional[list] = None,
+    covers: Optional[Any] = None,
+    recommended: Optional[str] = None,
+    customer: str = "",
+    job_detail: str = "",
+    async_mode: bool = True,
+) -> Dict[str, Any]:
     """Sync Photo Report captions, order, covers, and recommendations to Google Drive."""
     clean_meta = None
     if isinstance(photos_meta, list):
@@ -300,6 +322,8 @@ def sync_photo_meta_to_drive(ticket_no: str, photos_meta: Optional[list] = None,
     payload: Dict[str, Any] = {
         "action": "save_photo_meta",
         "ticket_no": ticket_no.strip(),
+        "customer": sanitize_filename_part(customer, max_len=80),
+        "job_detail": sanitize_filename_part(job_detail, max_len=70),
     }
     if clean_meta is not None:
         payload["photos_meta"] = clean_meta
@@ -380,7 +404,7 @@ def restore_photo_file_from_drive(ticket_no: str, filename: str, target_path: st
 
 
 def list_reports_from_gas() -> Dict[str, Any]:
-    """Fetch all saved/submitted reports & Google Drive PDF links from Google Sheets via GAS v2.1."""
+    """Fetch all saved/submitted reports & Google Drive PDF links from Google Sheets via GAS v2.3."""
     cfg = get_gas_config()
     if not cfg.get("enabled") or not cfg.get("webapp_url"):
         return {"reports": [], "spreadsheet_url": "", "folder_url": ""}
@@ -393,8 +417,35 @@ def list_reports_from_gas() -> Dict[str, Any]:
                 return {
                     "reports": data.get("reports", []) if isinstance(data.get("reports"), list) else [],
                     "spreadsheet_url": data.get("spreadsheet_url", ""),
-                    "folder_url": data.get("folder_url", "")
+                    "folder_url": data.get("folder_url", ""),
+                    "app_root_url": data.get("app_root_url", "")
                 }
     except Exception as e:
         print(f"[GAS:list_reports] Notice: {e}")
     return {"reports": [], "spreadsheet_url": "", "folder_url": ""}
+
+
+def batch_rename_from_crm(items: list, async_mode: bool = True) -> Dict[str, Any]:
+    """Ask GAS to auto-rename existing PDFs and Photo folders in Drive when CRM Detail of work changes."""
+    if not items:
+        return {"ok": True, "checked": 0}
+    payload = {
+        "action": "batch_rename_from_crm",
+        "items": items
+    }
+    return _post_gas_action(payload, async_mode=async_mode, timeout=60)
+
+
+def reorganize_drive_via_gas() -> Dict[str, Any]:
+    """Trigger GAS v2.3 one-click Drive folder reorganization into Siamraj_Service_Report/."""
+    cfg = get_gas_config()
+    if not cfg.get("enabled") or not cfg.get("webapp_url"):
+        return {"ok": False, "error": "GAS sync not enabled"}
+    try:
+        url = cfg["webapp_url"]
+        resp = requests.get(f"{url}?action=reorganize_drive", timeout=60, allow_redirects=True)
+        if resp.status_code == 200:
+            return resp.json()
+        return {"ok": False, "status_code": resp.status_code, "text": resp.text[:200]}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}

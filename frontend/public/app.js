@@ -6917,21 +6917,133 @@ async function handlePhotoUpload(files) {
   }
 
   renderPhotoGallery();
-  if (typeof scheduleAutoSaveDraft === "function") scheduleAutoSaveDraft();
-  showToast(`อัปโหลดรูปภาพเข้าชุด ${activePsForUpload?.label || "ปั๊มตัวที่ 1"} เรียบร้อยแล้ว`);
+  if (typeof syncDraftAfterFormChange === "function") syncDraftAfterFormChange();
+  else if (typeof scheduleAutoSaveDraft === "function") scheduleAutoSaveDraft();
+  showToast(`อัปโหลดรูปภาพเข้าชุด ${activePsForUpload?.label || "ปั๊มตัวที่ 1"} และบันทึกขึ้นคลาวด์เรียบร้อยแล้ว`);
+}
+
+let _cloudPhotoSyncTimer = null;
+function scheduleCloudPhotoSync() {
+  if (_cloudPhotoSyncTimer) clearTimeout(_cloudPhotoSyncTimer);
+  _cloudPhotoSyncTimer = setTimeout(() => {
+    try {
+      const ticketNo = document.getElementById("sr_request_no")?.value?.trim()
+        || state.currentTicket?.TicketNo
+        || "";
+      if (!ticketNo || ticketNo === "DRAFT") return;
+
+      // Aggregate all photos across all Pump Sets' PHOTO_REPORT instances
+      const allPhotos = [];
+      const seen = new Set();
+      (state.packageInstances || []).forEach(inst => {
+        if (inst.code !== "PHOTO_REPORT") return;
+        const psId = getPhotoSetKey(inst);
+        const list = (inst.id === state.activeInstanceId)
+          ? (state.activePhotoReportPhotos || [])
+          : (inst.data?.photos || []);
+        list.forEach(p => {
+          if (!p) return;
+          const key = p.id || p.filename;
+          if (key && seen.has(key)) return;
+          if (key) seen.add(key);
+          const { base64, data_url, dataUrl, ...clean } = p;
+          clean.cover_id = clean.cover_id || psId;
+          allPhotos.push(clean);
+        });
+      });
+
+      const activeInst = state.packageInstances?.find(i => i.id === state.activeInstanceId);
+      const recText = activeInst?.data?.recommended || document.getElementById("photo_recommended")?.value || "";
+
+      fetch(`/api/photos/${encodeURIComponent(ticketNo)}/update_meta`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          photos: allPhotos,
+          recommended: recText,
+          customer: document.getElementById("sr_customer")?.value?.trim() || ""
+        })
+      }).catch(() => {});
+
+      if (typeof syncDraftAfterFormChange === "function") {
+        syncDraftAfterFormChange();
+      }
+    } catch (e) {
+      console.warn("scheduleCloudPhotoSync notice:", e);
+    }
+  }, 2000);
 }
 
 async function loadTicketPhotos(ticketNo) {
   if (!ticketNo) return;
   try {
-    const res = await fetch(`/api/photos/${ticketNo}`);
+    const res = await fetch(`/api/photos/${encodeURIComponent(ticketNo)}?_t=${Date.now()}`, { cache: "no-store" });
     let serverPhotos = [];
     if (res.ok) {
       serverPhotos = await res.json();
     }
     state.photos = Array.isArray(serverPhotos) ? serverPhotos : [];
+    ensurePumpSetsInitialized();
 
-    // Reconcile server photos per PHOTO_REPORT instance strictly by its Pump Set (cover_id)
+    const firstPsId = (state.pumpSets && state.pumpSets[0]) ? state.pumpSets[0].id : "pump_1";
+    let recoveredNewForm = false;
+    let mergedMissingCount = 0;
+
+    // 1. Auto-recover PHOTO_REPORT instance(s) if photos exist in Google Drive but aren't in draft yet
+    if (state.photos.length > 0) {
+      const photosByPs = {};
+      state.photos.forEach(p => {
+        if (!p) return;
+        const rawCid = (p.cover_id || "").trim();
+        const targetPsId = (!rawCid || rawCid === "cover_1" || rawCid === "pump_1") ? firstPsId : rawCid;
+        if (!photosByPs[targetPsId]) photosByPs[targetPsId] = [];
+        photosByPs[targetPsId].push(p);
+      });
+
+      Object.keys(photosByPs).forEach(psId => {
+        // Ensure target Pump Set exists
+        let psObj = state.pumpSets.find(ps => ps.id === psId);
+        if (!psObj) {
+          const mNum = psId.match(/(\d+)$/);
+          const nextNum = mNum ? parseInt(mNum[1], 10) : (state.pumpSets.length + 1);
+          psObj = createDefaultPumpSet(nextNum, { id: psId });
+          state.pumpSets.push(psObj);
+        }
+
+        let photoInst = state.packageInstances.find(i => i.code === "PHOTO_REPORT" && i.pumpSetId === psId);
+        if (!photoInst) {
+          const todayIso = new Date().toISOString().split("T")[0];
+          const custVal = document.getElementById("sr_customer")?.value?.trim() || (state.currentTicket?.Customer || "").trim() || "-";
+          const plantVal = document.getElementById("sr_plant")?.value?.trim() || (state.currentTicket?.Site || "").trim() || "-";
+          const def = FORM_DEFS["PHOTO_REPORT"] || { title: "Photo Report" };
+          photoInst = {
+            id: "inst_photo_rec_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
+            code: "PHOTO_REPORT",
+            title: def.title,
+            num: state.packageInstances.filter(i => i.code === "PHOTO_REPORT").length + 1,
+            pumpSetId: psId,
+            customLabel: psObj.label,
+            data: {
+              customer: custVal,
+              plant: plantVal,
+              job: "",
+              date: typeof formatIsoToDmy === "function" ? formatIsoToDmy(todayIso) : todayIso,
+              date_dmy: typeof formatIsoToDmy === "function" ? formatIsoToDmy(todayIso) : todayIso,
+              reported_by: "",
+              recommended: "",
+              cover_id: psId,
+              photos: JSON.parse(JSON.stringify(photosByPs[psId]))
+            }
+          };
+          applyPumpProfileToInstanceData(photoInst, psObj);
+          state.packageInstances.push(photoInst);
+          recoveredNewForm = true;
+          mergedMissingCount += photosByPs[psId].length;
+        }
+      });
+    }
+
+    // 2. Reconcile & smart-merge Drive photos into every PHOTO_REPORT instance (isolated per Pump Set)
     state.packageInstances.forEach(inst => {
       if (inst.code !== "PHOTO_REPORT") return;
       if (!inst.data) inst.data = {};
@@ -6939,18 +7051,40 @@ async function loadTicketPhotos(ticketNo) {
       const matched = filterPhotosForPumpSet(state.photos, psId);
       if ((!inst.data.photos || inst.data.photos.length === 0) && matched.length > 0) {
         inst.data.photos = JSON.parse(JSON.stringify(matched));
-      } else if (inst.data.photos && matched.length > 0) {
+        mergedMissingCount += matched.length;
+      } else if (Array.isArray(inst.data.photos) && matched.length > 0) {
+        const existingKeys = new Set();
         inst.data.photos.forEach(lp => {
-          const sp = matched.find(s => s.id === lp.id || s.filename === lp.filename);
+          if (lp.id) existingKeys.add(lp.id);
+          if (lp.filename) existingKeys.add(lp.filename);
+          const sp = matched.find(s => (lp.id && s.id === lp.id) || (lp.filename && s.filename === lp.filename));
           if (sp) {
             if (!lp.url && sp.url) lp.url = sp.url;
             if (!lp.cover_id) lp.cover_id = sp.cover_id || psId;
+            if ((!lp.caption || lp.caption === "") && sp.caption) lp.caption = sp.caption;
             delete lp.base64;
             delete lp.data_url;
           }
         });
+        // Append any photos present in Google Drive that are missing from this draft
+        matched.forEach(sp => {
+          const hasId = sp.id && existingKeys.has(sp.id);
+          const hasFn = sp.filename && existingKeys.has(sp.filename);
+          if (!hasId && !hasFn) {
+            inst.data.photos.push(JSON.parse(JSON.stringify(sp)));
+            mergedMissingCount++;
+          }
+        });
       }
     });
+
+    if (recoveredNewForm || mergedMissingCount > 0) {
+      renderPackageTabs();
+      if (!state.activeInstanceId) {
+        const firstPhotoInst = state.packageInstances.find(i => i.code === "PHOTO_REPORT");
+        if (firstPhotoInst) selectPackageInstance(firstPhotoInst.id);
+      }
+    }
 
     const activeInst = state.packageInstances.find(i => i.id === state.activeInstanceId);
     if (activeInst && activeInst.code === "PHOTO_REPORT") {
@@ -6960,6 +7094,12 @@ async function loadTicketPhotos(ticketNo) {
     }
 
     renderPhotoGallery();
+
+    if (recoveredNewForm) {
+      showToast(`กู้คืน Photo Report จาก Google Drive กลับมาให้อัตโนมัติแล้ว (${mergedMissingCount} รูป)`);
+    } else if (mergedMissingCount > 0) {
+      showToast(`ดึงรูปภาพเพิ่มเติมจาก Google Drive เข้ามาซิงค์แล้ว (+${mergedMissingCount} รูป)`);
+    }
   } catch (e) {
     console.error(e);
   }
@@ -7084,50 +7224,41 @@ function updatePhotoPageRec(pIdx, val) {
     const legacyEl = document.getElementById("photo_recommended");
     if (legacyEl) legacyEl.value = val;
   }
+  scheduleCloudPhotoSync();
 }
 
 function updatePhotoField(photoId, field, val) {
-
   if (!state.activePhotoReportPhotos) return;
-
   const p = state.activePhotoReportPhotos.find(item => item.id === photoId);
-
   if (p) {
-
     p[field] = val;
-
   }
-
   const activeInst = state.packageInstances.find(i => i.id === state.activeInstanceId);
-
   if (activeInst && activeInst.data) {
-
     activeInst.data.photos = JSON.parse(JSON.stringify(state.activePhotoReportPhotos));
-
   }
-
+  scheduleCloudPhotoSync();
 }
 
-
-
 async function deletePhoto(photoId) {
-
   if (!confirm("ยืนยันลบรูปภาพนี้ใช่หรือไม่?")) return;
 
   state.activePhotoReportPhotos = (state.activePhotoReportPhotos || []).filter(p => p.id !== photoId);
+  state.photos = (state.photos || []).filter(p => p.id !== photoId);
 
   const activeInst = state.packageInstances.find(i => i.id === state.activeInstanceId);
-
   if (activeInst && activeInst.data) {
-
     activeInst.data.photos = JSON.parse(JSON.stringify(state.activePhotoReportPhotos));
-
   }
 
   renderPhotoGallery();
 
-  showToast("ลบรูปภาพออกจากใบงานนี้แล้ว");
-
+  const ticketNo = document.getElementById("sr_request_no")?.value?.trim() || state.currentTicket?.TicketNo || "";
+  if (ticketNo && ticketNo !== "DRAFT" && photoId && !String(photoId).startsWith("local_")) {
+    fetch(`/api/photos/${encodeURIComponent(ticketNo)}/${encodeURIComponent(photoId)}`, { method: "DELETE" }).catch(() => {});
+  }
+  scheduleCloudPhotoSync();
+  showToast("ลบรูปภาพออกจากใบงานและซิงค์ขึ้นคลาวด์แล้ว");
 }
 
 

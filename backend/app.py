@@ -1746,13 +1746,7 @@ def save_draft(payload: SaveReportPayload, response: Response):
                         except Exception:
                             pass
 
-    with open(file_path, "w", encoding="utf-8") as f:
-
-        json.dump(payload_data, f, ensure_ascii=False, indent=2)
-
-
-
-    # Strip photo base64/data_url to keep draft size tiny and prevent browser Out of Memory
+    # Strip photo base64/data_url BEFORE writing once to disk (keeps draft tiny & avoids double write)
     if isinstance(payload_data.get("photos"), list):
         payload_data["photos"] = [{k: v for k, v in p.items() if k not in ("base64", "data_url")} if isinstance(p, dict) else p for p in payload_data["photos"]]
     if isinstance(payload_data.get("form_instances"), list):
@@ -2812,6 +2806,8 @@ def submit_and_generate(payload: SubmitPayload):
 
         "named_filename": named_report_pdf,
 
+        "submitted_at": data.get("_submitted_at") or _utc_now_iso(),
+
         "download_url": merged_dl_url,
 
         "drive_pdf_url": drive_pdf_url,
@@ -3352,7 +3348,7 @@ async def upload_photo(
         "category": category,
         "caption": caption,
         "cover_id": cover_id or "cover_1",
-        "uploaded_at": datetime.now().isoformat(),
+        "uploaded_at": _utc_now_iso(),
         "url": f"/api/photos/view/{ticket}/{saved_filename}",
         "file_path": saved_path
     }

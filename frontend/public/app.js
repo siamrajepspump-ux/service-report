@@ -6432,27 +6432,24 @@ function applyDraftData(d) {
 
 
 
-  if (d.cause) document.getElementById("sr_cause").value = d.cause;
-
-  if (d.repairing) document.getElementById("sr_repairing").value = d.repairing;
-
-  if (d.recommendation) document.getElementById("cr_recommendation").value = d.recommendation;
-
-  if (d.tech_name || d.serviced_by) {
-
-    const val = d.tech_name || d.serviced_by;
-
-    syncTechField("techSignerName", val);
-
+  // Legacy top-level form field backfill ONLY when draft has NO form_instances (prevents overwriting Pump 2+ forms!)
+  if (!d.form_instances || d.form_instances.length === 0) {
+    if (d.cause && document.getElementById("sr_cause")) document.getElementById("sr_cause").value = d.cause;
+    if (d.repairing && document.getElementById("sr_repairing")) document.getElementById("sr_repairing").value = d.repairing;
+    if (d.recommendation && document.getElementById("cr_recommendation")) document.getElementById("cr_recommendation").value = d.recommendation;
   }
 
-  if (d.cust_name || d.customer_signer_name) document.getElementById("custSignerName").value = d.cust_name || d.customer_signer_name;
+  if (d.tech_name || d.serviced_by) {
+    const val = d.tech_name || d.serviced_by;
+    syncTechField("techSignerName", val);
+  }
 
-  if (d.cust_position || d.customer_signer_position) document.getElementById("custSignerPosition").value = d.cust_position || d.customer_signer_position;
+  if ((d.cust_name || d.customer_signer_name) && document.getElementById("custSignerName")) document.getElementById("custSignerName").value = d.cust_name || d.customer_signer_name;
 
+  if ((d.cust_position || d.customer_signer_position) && document.getElementById("custSignerPosition")) document.getElementById("custSignerPosition").value = d.cust_position || d.customer_signer_position;
 
-
-  // Equipment & Motor & Gear
+  if (!d.form_instances || d.form_instances.length === 0) {
+  // Equipment & Motor & Gear (Legacy single-form drafts only)
 
   if (d.pump_brand) {
 
@@ -6653,11 +6650,12 @@ function applyDraftData(d) {
 
 
 
-  // FM-EPS-23: Signatures & Timing
-  if (d.serviced_date) document.getElementById("sr_serviced_date").value = d.serviced_date;
-  if (d.time_start) document.getElementById("sr_time_start").value = d.time_start;
-  if (d.time_finished) document.getElementById("sr_time_finished").value = d.time_finished;
-  if (d.customer_sign_date) document.getElementById("cust_sign_date").value = d.customer_sign_date;
+  // FM-EPS-23: Signatures & Timing (Legacy single-form drafts only)
+  if (d.serviced_date && document.getElementById("sr_serviced_date")) document.getElementById("sr_serviced_date").value = d.serviced_date;
+  if (d.time_start && document.getElementById("sr_time_start")) document.getElementById("sr_time_start").value = d.time_start;
+  if (d.time_finished && document.getElementById("sr_time_finished")) document.getElementById("sr_time_finished").value = d.time_finished;
+  } // end legacy top-level backfill
+  if (d.customer_sign_date && document.getElementById("cust_sign_date")) document.getElementById("cust_sign_date").value = d.customer_sign_date;
 
   // Restore Customer Digital Signature only (Technician uses name only, no signature pad)
   state.savedTechSign = "";
@@ -7234,8 +7232,10 @@ function scheduleCloudPhotoSync() {
         })
       }).catch(() => {});
 
-      if (typeof syncDraftAfterFormChange === "function") {
-        syncDraftAfterFormChange();
+      // Route draft persistence through single unified debounced cloud auto-sync (avoid double /save-draft calls!)
+      state.hasUnsavedEdits = true;
+      if (typeof scheduleAutoSaveDraft === "function") {
+        scheduleAutoSaveDraft();
       }
     } catch (e) {
       console.warn("scheduleCloudPhotoSync notice:", e);
@@ -9734,6 +9734,11 @@ async function submitAndGenerate() {
     return;
   }
 
+  // Cancel any pending auto-save timers so a trailing draft sync never reverts SUBMITTED back to DRAFT!
+  if (_autoSaveTimer) { clearTimeout(_autoSaveTimer); _autoSaveTimer = null; }
+  if (_autoCloudSyncTimer) { clearTimeout(_autoCloudSyncTimer); _autoCloudSyncTimer = null; }
+  if (_cloudPhotoSyncTimer) { clearTimeout(_cloudPhotoSyncTimer); _cloudPhotoSyncTimer = null; }
+
   const data = stripDraftBloat(collectReportData(true));
   const ticketNo = data.request_no || document.getElementById("sr_request_no")?.value?.trim() || (state.currentTicket && (state.currentTicket.RequestNo || state.currentTicket.TicketNo || state.currentTicket.TicketKey || state.currentTicket.Title));
   if (!ticketNo || ticketNo === "DRAFT") {
@@ -9772,6 +9777,16 @@ async function submitAndGenerate() {
     hideBusyOverlay();
 
     if (result.ok && result.generated_files) {
+      const subTs = result.submitted_at || new Date().toISOString();
+      state.hasUnsavedEdits = false;
+      state.loadedServerUpdatedAt = subTs;
+      data._status = "submitted";
+      data._updated_at = subTs;
+      try {
+        localStorage.setItem(`siamraj_draft_${ticketNo}`, JSON.stringify(data));
+        localStorage.setItem(`siamraj_draft_time_${ticketNo}`, subTs);
+      } catch (_) {}
+
       if (result.gas_sync_ok === false) {
         showToast("สร้าง PDF บนเซิร์ฟเวอร์แล้ว แต่การอัปโหลดขึ้น Google Drive ขัดข้อง กรุณากดส่งอีกครั้ง", "error");
       } else {

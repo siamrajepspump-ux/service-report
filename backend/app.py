@@ -420,11 +420,24 @@ def _enrich_report_group_and_detail(ticket_no: str, data: Dict[str, Any]) -> Tup
     norm_group = gas_sync.normalize_sales_group(raw_group)
     data["sales_group"] = norm_group
 
-    # 2. Customer fallback from CRM
+    # 2. Customer, Sales Person & Technician fallback from CRM
     if not data.get("customer") and crm_item:
         c_cust = crm_item.get("Customer") or crm_item.get("Organization Name") or ""
         if c_cust:
             data["customer"] = c_cust
+    if crm_item:
+        if not str(data.get("sales_person") or "").strip() or str(data.get("sales_person") or "").strip() == "-":
+            sp = resolve_sales_person(crm_item)
+            if sp:
+                data["sales_person"] = sp
+        if not str(data.get("serviced_by") or "").strip() or str(data.get("serviced_by") or "").strip() == "-":
+            raw_sb = str(crm_item.get("ServiceBy") or crm_item.get("Service By") or "").strip()
+            if raw_sb:
+                sb_clean = raw_sb
+                for pfx in ("นางสาว", "นาย", "นาง"):
+                    if sb_clean.startswith(pfx):
+                        sb_clean = sb_clean[len(pfx):].strip()
+                data["serviced_by"] = sb_clean.split()[0] if sb_clean else ""
 
     # 3. Job Detail (CRM Detail -> CRM ProblemDetail -> CRM Description -> Form cause)
     raw_detail = ""
@@ -2319,6 +2332,11 @@ def submit_and_generate(payload: SubmitPayload):
 
 
 
+                    # Ensure Customer, Sales Person & Technician (Reported By) are populated on Photo Report
+                    _enrich_report_group_and_detail(ticket, inst_data)
+                    if not str(inst_data.get("reported_by") or "").strip() or str(inst_data.get("reported_by") or "").strip() == "-":
+                        inst_data["reported_by"] = inst_data.get("serviced_by") or data.get("serviced_by") or ""
+
                     pdf_engine.generate_photo_report(inst_data, inst_photos, out_path)
 
                     try:
@@ -2954,6 +2972,10 @@ async def generate_single_photo_report(ticket_no: str, payload: Dict[str, Any] =
 
     pdf_out = os.path.join(ticket_out_dir, f"PHOTO_{ticket}.pdf")
     excel_out = os.path.join(ticket_out_dir, f"PHOTO_{ticket}.xlsx")
+
+    _enrich_report_group_and_detail(ticket, payload)
+    if not str(payload.get("reported_by") or "").strip() or str(payload.get("reported_by") or "").strip() == "-":
+        payload["reported_by"] = payload.get("serviced_by") or ""
 
     try:
         pdf_engine.generate_photo_report(payload, photos, pdf_out)

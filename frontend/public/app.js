@@ -1961,13 +1961,14 @@ function addFormToPackage(code, customLabel = "") {
       parts_incoming_date: dateVal
     };
   } else if (code === "PHOTO_REPORT") {
+    const defaultTechRep = document.getElementById("techSignerName")?.value?.trim() || "";
     initialData = {
       customer: custVal,
       plant: plantVal,
       job: "",
       date: formatIsoToDmy(dateVal),
       date_dmy: formatIsoToDmy(dateVal),
-      reported_by: "",
+      reported_by: defaultTechRep,
       recommended: "",
       cover_id: activePs.id,
       photos: []
@@ -4045,8 +4046,10 @@ function loadInstanceDataIntoDom(inst) {
     }
 
     if (document.getElementById("photo_reported_by")) {
-      if (typeof syncTechField === "function") syncTechField("photo_reported_by", d.reported_by || "");
-      else document.getElementById("photo_reported_by").value = d.reported_by || "";
+      const defTech = document.getElementById("techSignerName")?.value?.trim() || "";
+      const repVal = (d.reported_by && d.reported_by !== "-") ? d.reported_by : defTech;
+      if (typeof syncTechField === "function") syncTechField("photo_reported_by", repVal);
+      else document.getElementById("photo_reported_by").value = repVal;
     }
 
     if (document.getElementById("photo_recommended")) {
@@ -9087,6 +9090,8 @@ function collectReportData(skipAutoSchedule = true) {
     recommendation: document.getElementById("cr_recommendation")?.value || "",
 
     serviced_by: document.getElementById("techSignerName")?.value || "-",
+
+    sales_person: document.getElementById("exp_sales")?.value?.trim() || state.currentTicket?.sales_person || (typeof resolveSalesPersonName === "function" ? resolveSalesPersonName(state.currentTicket?.AssignedTo || state.currentTicket?.["Assigned To"] || state.currentTicket?.Sales) : "") || "",
 
     serviced_date: document.getElementById("sr_serviced_date")?.value || formatIsoToDmy(document.getElementById("sr_date")?.value) || "",
 

@@ -1520,7 +1520,29 @@ class IsoPdfEngine:
             model = c_info.get("model") or "-"
             sn = c_info.get("serial_no") or "-"
             job = c_info.get("job") or c_info.get("job_no") or ""
-            reported_by = c_info.get("reported_by") or ""
+            raw_rep = (
+                c_info.get("reported_by")
+                or data.get("reported_by")
+                or data.get("serviced_by")
+                or data.get("tech_name")
+                or ""
+            )
+            reported_by = str(raw_rep).strip()
+            if reported_by in ("-", "nan", "none", "None"):
+                reported_by = ""
+            raw_sales = (
+                c_info.get("sales_person")
+                or data.get("sales_person")
+                or data.get("exp_sales")
+                or data.get("sales")
+                or ""
+            )
+            sales_name = str(raw_sales).strip()
+            if sales_name in ("-", "nan", "none", "None"):
+                sales_name = ""
+            cust_footer = str(cust).strip()
+            if cust_footer in ("-", "nan", "none", "None"):
+                cust_footer = ""
             date_str = self._format_date_dmy(c_info.get("date") or c_info.get("date_dmy") or data.get("date") or "-")
             rec_text = c_info.get("recommended") or ""
             cover_photos = c_info.get("photos")
@@ -1766,27 +1788,41 @@ class IsoPdfEngine:
                 page.draw_line(pymupdf.Point(30, 715), pymupdf.Point(565, 715), color=(0, 0, 0), width=0.8)
 
                 # Signatures (ON EVERY PHOTO PAGE)
-                # Customer sign
+                def _draw_footer_name(x0: float, x1: float, y_base: float, val: str, base_sz: float = 10.5):
+                    s = str(val or "").strip()
+                    if not s or s == "-":
+                        return
+                    max_w = (x1 - x0) - 4.0
+                    f_obj = pymupdf.Font(fontfile=FONT_TH) if self.has_th_font else pymupdf.Font("helv")
+                    sz = base_sz
+                    while sz > 7.2 and f_obj.text_length(s, fontsize=sz) > max_w:
+                        sz -= 0.4
+                    cx = (x0 + x1) / 2.0
+                    self._insert_centered_text(page, cx, y_base, s, size=sz, bold=False)
+
+                # Customer sign -> Company name on line
                 cust_sig = data.get("customer_signature")
                 if cust_sig:
-                    self._insert_signature(page, (45, 725, 175, 770), cust_sig)
+                    self._insert_signature(page, (45, 725, 175, 760), cust_sig)
+                _draw_footer_name(38, 180, 770.5, cust_footer, base_sz=10.5)
                 page.draw_line(pymupdf.Point(38, 775), pymupdf.Point(180, 775), color=(0.5, 0.5, 0.5), width=0.5)
                 self._insert_text(page, 38, 792, "Customer sign ;", size=11, bold=False)
 
-                # Sales
+                # Sales -> Sales person name on line
                 sales_sig = data.get("sales_signature")
                 if sales_sig:
-                    self._insert_signature(page, (215, 725, 345, 770), sales_sig)
+                    self._insert_signature(page, (215, 725, 345, 760), sales_sig)
+                _draw_footer_name(210, 350, 770.5, sales_name, base_sz=10.5)
                 page.draw_line(pymupdf.Point(210, 775), pymupdf.Point(350, 775), color=(0.5, 0.5, 0.5), width=0.5)
                 self._insert_text(page, 210, 792, "Sales ;", size=11, bold=False)
 
-                # Reported By
+                # Reported By -> Technician name on line
                 tech_sig = data.get("technician_signature")
                 if tech_sig:
-                    self._insert_signature(page, (385, 725, 515, 770), tech_sig)
+                    self._insert_signature(page, (385, 725, 515, 760), tech_sig)
+                _draw_footer_name(380, 555, 770.5, reported_by, base_sz=10.5)
                 page.draw_line(pymupdf.Point(380, 775), pymupdf.Point(555, 775), color=(0.5, 0.5, 0.5), width=0.5)
-                rep_text = f"Reported By : {reported_by}" if reported_by else "Reported By :"
-                self._insert_text(page, 380, 792, rep_text, size=11, bold=False)
+                self._insert_text(page, 380, 792, "Reported By :", size=11, bold=False)
 
         out_dir = os.path.dirname(output_path)
         if out_dir:
@@ -1845,7 +1881,29 @@ class IsoPdfEngine:
             model = c_info.get("model") or "-"
             sn = c_info.get("serial_no") or "-"
             job = c_info.get("job") or c_info.get("job_no") or ""
-            reported_by = c_info.get("reported_by") or ""
+            raw_rep = (
+                c_info.get("reported_by")
+                or data.get("reported_by")
+                or data.get("serviced_by")
+                or data.get("tech_name")
+                or ""
+            )
+            reported_by = str(raw_rep).strip()
+            if reported_by in ("-", "nan", "none", "None"):
+                reported_by = ""
+            raw_sales = (
+                c_info.get("sales_person")
+                or data.get("sales_person")
+                or data.get("exp_sales")
+                or data.get("sales")
+                or ""
+            )
+            sales_name = str(raw_sales).strip()
+            if sales_name in ("-", "nan", "none", "None"):
+                sales_name = ""
+            cust_footer = str(cust).strip()
+            if cust_footer in ("-", "nan", "none", "None"):
+                cust_footer = ""
             date_str = self._format_date_dmy(c_info.get("date") or c_info.get("date_dmy") or data.get("date") or "-")
             rec_text = c_info.get("recommended") or ""
             cover_photos = c_info.get("photos")
@@ -1961,8 +2019,26 @@ class IsoPdfEngine:
                     ws["A43"] = ""
                     ws["A44"] = ""
 
-                # Reported By
-                ws["I45"] = reported_by if reported_by else ""
+                # Footer: Customer, Sales, Reported By (Technician)
+                xl_cust = str(cust or "").strip()
+                xl_sales = str(
+                    c_info.get("sales_person")
+                    or data.get("sales_person")
+                    or data.get("exp_sales")
+                    or data.get("sales")
+                    or ""
+                ).strip()
+                xl_rep = str(
+                    reported_by
+                    or data.get("reported_by")
+                    or data.get("serviced_by")
+                    or data.get("tech_name")
+                    or ""
+                ).strip()
+                ws["A45"] = "Customer sign ;"
+                ws["B45"] = xl_cust if xl_cust not in ("-", "nan", "none", "None") else ""
+                ws["E45"] = xl_sales if xl_sales not in ("-", "nan", "none", "None") else ""
+                ws["I45"] = xl_rep if xl_rep not in ("-", "nan", "none", "None") else ""
 
         out_dir = os.path.dirname(output_path)
         if out_dir:

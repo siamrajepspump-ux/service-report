@@ -1483,10 +1483,250 @@ class IsoPdfEngine:
 
         return None, b64
 
-    def generate_photo_report(self, data: Dict[str, Any], photos: List[Dict[str, Any]], output_path: str) -> str:
+    def _render_cover_page(
+        self,
+        doc,
+        cust: str,
+        plant: str,
+        pumps: List[Dict[str, str]],
+        job: str,
+        date_str: str,
+        reported_by: str,
+        cover_title: str = "SERVICE REPORT",
+    ):
+        """
+        Draws the official Siamraj Photo Report-style cover page onto `doc`.
+        - 1 pump: Classic CUSTOMER / SITE / PUMP / MODEL / S/N / JOB layout.
+        - 2+ pumps: CUSTOMER / SITE / JOB + clean bordered Pump Equipment Table listing all pumps.
+        """
+        cover_page = doc.new_page(width=595.3, height=841.9)
+        if self.has_th_font:
+            cover_page.insert_font(fontname="th", fontfile=FONT_TH)
+            cover_page.insert_font(fontname="thb", fontfile=FONT_TH_B)
+
+        # Outer border
+        cover_page.draw_rect(pymupdf.Rect(30, 30, 565, 812), color=(0, 0, 0), width=1.5)
+
+        # Top Header: Official Siamraj Logo & Company Name
+        logo_file = self._get_logo_path()
+        if logo_file:
+            lw = 100
+            lh = 100 / 1.233
+            lx = (595.3 - lw) / 2
+            cover_page.insert_image(pymupdf.Rect(lx, 55, lx + lw, 55 + lh), filename=logo_file)
+
+        def _center_cover_text(y_pos, txt, size=14, bold=False):
+            try:
+                f_obj = pymupdf.Font(fontfile=FONT_TH_B if bold else FONT_TH)
+                tw = f_obj.text_length(txt, fontsize=size)
+            except Exception:
+                tw = len(txt) * size * 0.5
+            cover_page.insert_text(
+                pymupdf.Point(297.65 - tw / 2, y_pos),
+                txt,
+                fontsize=size,
+                fontname="thb" if bold else "th",
+                fontfile=FONT_TH_B if bold else FONT_TH,
+            )
+
+        _center_cover_text(160, "บริษัท สยามราช จำกัด (มหาชน)", size=17.5, bold=True)
+        _center_cover_text(178, "SIAMRAJ PUBLIC COMPANY LIMITED", size=11.5, bold=True)
+
+        # Title box
+        cover_page.draw_rect(pymupdf.Rect(150, 195, 445, 235), color=(0, 0, 0), width=1.0)
+        _center_cover_text(223, str(cover_title or "SERVICE REPORT"), size=20, bold=True)
+
+        clean_pumps = [p for p in (pumps or []) if isinstance(p, dict)]
+        if len(clean_pumps) <= 1:
+            p0 = clean_pumps[0] if clean_pumps else {}
+            pump = str(p0.get("pump_brand") or "-").strip() or "-"
+            model = str(p0.get("model") or "-").strip() or "-"
+            sn = str(p0.get("serial_no") or "-").strip() or "-"
+            cover_items = [
+                ("CUSTOMER", cust or "-"),
+                ("SITE", plant or "-"),
+                ("PUMP", pump),
+                ("MODEL", model),
+                ("S/N", sn),
+                ("JOB", job if job else "-"),
+            ]
+            y_start = 285
+            line_spacing = 42
+            for i, (label, val) in enumerate(cover_items):
+                y = y_start + (i * line_spacing)
+                self._insert_text(cover_page, 110, y, label, size=18, bold=True)
+                self._insert_text(cover_page, 205, y, ":", size=18, bold=True)
+                self._insert_text(cover_page, 225, y, str(val), size=18, bold=True, max_w=310)
+        else:
+            # Multi-pump Cover Layout (2+ pumps): Job metadata + crisp Equipment Table
+            top_items = [
+                ("CUSTOMER", cust or "-"),
+                ("SITE", plant or "-"),
+                ("JOB", job if job else "-"),
+            ]
+            y_start = 278
+            line_spacing = 34
+            for i, (label, val) in enumerate(top_items):
+                y = y_start + (i * line_spacing)
+                self._insert_text(cover_page, 62, y, label, size=15.5, bold=True)
+                self._insert_text(cover_page, 152, y, ":", size=15.5, bold=True)
+                self._insert_text(cover_page, 168, y, str(val), size=15.5, bold=True, max_w=368)
+
+            # Section title for Equipment List
+            table_top = 382
+            self._insert_text(
+                cover_page,
+                62,
+                table_top - 8,
+                f"EQUIPMENT LIST ({len(clean_pumps)} PUMPS)",
+                size=12.5,
+                bold=True,
+            )
+
+            # Table geometry: x = 60 .. 535 (total width 475)
+            col_x = [60, 96, 226, 386, 535]
+            col_headers = ["NO.", "PUMP", "MODEL", "S/N"]
+            hdr_h = 26
+            max_body_h = 732 - (table_top + hdr_h)
+            num_rows = len(clean_pumps)
+            row_h = min(32, max(20, max_body_h / max(1, num_rows)))
+            cell_font = 12 if row_h >= 26 else (10.5 if row_h >= 22 else 9.5)
+
+            # Draw header background & border
+            hdr_rect = pymupdf.Rect(col_x[0], table_top, col_x[-1], table_top + hdr_h)
+            cover_page.draw_rect(hdr_rect, color=(0, 0, 0), fill=(0.93, 0.93, 0.93), width=0.9)
+            for cx in col_x[1:-1]:
+                cover_page.draw_line(
+                    pymupdf.Point(cx, table_top),
+                    pymupdf.Point(cx, table_top + hdr_h),
+                    color=(0, 0, 0),
+                    width=0.7,
+                )
+            for c_i, h_txt in enumerate(col_headers):
+                cx0, cx1 = col_x[c_i], col_x[c_i + 1]
+                try:
+                    f_obj = pymupdf.Font(fontfile=FONT_TH_B)
+                    tw = f_obj.text_length(h_txt, fontsize=11.5)
+                except Exception:
+                    tw = len(h_txt) * 6
+                tx = cx0 + max(4, (cx1 - cx0 - tw) / 2)
+                self._insert_text(cover_page, tx, table_top + 17.5, h_txt, size=11.5, bold=True)
+
+            # Draw pump rows (cap safely so nothing ever runs over the footer line at y=745)
+            max_fit_rows = int(max_body_h // row_h)
+            shown_pumps = clean_pumps[:max_fit_rows]
+            for r_i, p_item in enumerate(shown_pumps):
+                ry0 = table_top + hdr_h + (r_i * row_h)
+                ry1 = ry0 + row_h
+                cover_page.draw_rect(
+                    pymupdf.Rect(col_x[0], ry0, col_x[-1], ry1),
+                    color=(0, 0, 0),
+                    width=0.7,
+                )
+                for cx in col_x[1:-1]:
+                    cover_page.draw_line(
+                        pymupdf.Point(cx, ry0),
+                        pymupdf.Point(cx, ry1),
+                        color=(0, 0, 0),
+                        width=0.6,
+                    )
+                p_brand = str(p_item.get("pump_brand") or "-").strip() or "-"
+                p_model = str(p_item.get("model") or "-").strip() or "-"
+                p_sn = str(p_item.get("serial_no") or "-").strip() or "-"
+                # Baseline vertically centered in row
+                text_y = ry0 + (row_h / 2) + (cell_font * 0.32)
+
+                # Column 0: Pump index centered
+                num_str = str(r_i + 1)
+                try:
+                    f_obj = pymupdf.Font(fontfile=FONT_TH_B)
+                    nw = f_obj.text_length(num_str, fontsize=cell_font)
+                except Exception:
+                    nw = len(num_str) * 6
+                self._insert_text(
+                    cover_page,
+                    col_x[0] + max(4, (col_x[1] - col_x[0] - nw) / 2),
+                    text_y,
+                    num_str,
+                    size=cell_font,
+                    bold=True,
+                )
+                self._insert_text(cover_page, col_x[1] + 8, text_y, p_brand, size=cell_font, bold=True, max_w=(col_x[2] - col_x[1] - 14))
+                self._insert_text(cover_page, col_x[2] + 8, text_y, p_model, size=cell_font, bold=True, max_w=(col_x[3] - col_x[2] - 14))
+                self._insert_text(cover_page, col_x[3] + 8, text_y, p_sn, size=cell_font, bold=True, max_w=(col_x[4] - col_x[3] - 14))
+
+        # Bottom footer on cover
+        cover_page.draw_line(pymupdf.Point(50, 745), pymupdf.Point(545, 745), color=(0.7, 0.7, 0.7), width=0.8)
+        if date_str and date_str != "-":
+            self._insert_text(cover_page, 110, 770, f"DATE : {date_str}", size=12, bold=True)
+        if reported_by and reported_by != "-":
+            self._insert_text(cover_page, 340, 770, f"REPORTED BY : {reported_by}", size=12, bold=True, max_w=205)
+
+    def generate_report_cover_pdf(
+        self,
+        data: Dict[str, Any],
+        output_path: str,
+        pumps: Optional[List[Dict[str, str]]] = None,
+        cover_title: str = "SERVICE REPORT",
+    ) -> str:
+        """
+        Generates a standalone Page-1 Cover PDF matching the official Siamraj Photo Report cover design,
+        automatically populated with 1 or 2+ pumps from the filled job data.
+        """
+        doc = pymupdf.open()
+        cust = str(data.get("customer") or data.get("customer_name") or "-").strip() or "-"
+        plant = str(data.get("plant") or data.get("site") or "-").strip() or "-"
+        job = str(data.get("job") or data.get("photo_job") or data.get("job_detail") or data.get("job_no") or "").strip()
+        if job in ("nan", "none", "None"):
+            job = ""
+        raw_rep = (
+            data.get("reported_by")
+            or data.get("serviced_by")
+            or data.get("tech_name")
+            or data.get("exp_sr_tech_name")
+            or ""
+        )
+        reported_by = str(raw_rep).strip()
+        if reported_by in ("-", "nan", "none", "None"):
+            reported_by = ""
+        date_str = self._format_date_dmy(
+            data.get("date_dmy")
+            or data.get("serviced_date")
+            or data.get("date")
+            or data.get("cr_date")
+            or data.get("issue_date")
+            or "-"
+        )
+        pump_rows = pumps if (pumps and len(pumps) > 0) else [{
+            "pump_brand": data.get("pump_brand") or data.get("product_code") or data.get("pump") or "-",
+            "model": data.get("pump_model") or data.get("model") or "-",
+            "serial_no": data.get("serial_no") or data.get("serial") or "-",
+        }]
+        self._render_cover_page(
+            doc=doc,
+            cust=cust,
+            plant=plant,
+            pumps=pump_rows,
+            job=job,
+            date_str=date_str,
+            reported_by=reported_by,
+            cover_title=cover_title,
+        )
+        os.makedirs(os.path.dirname(output_path), exist_ok=True)
+        doc.save(output_path, deflate=True, garbage=3)
+        doc.close()
+        return output_path
+
+    def generate_photo_report(
+        self,
+        data: Dict[str, Any],
+        photos: List[Dict[str, Any]],
+        output_path: str,
+        include_cover: bool = True,
+    ) -> str:
         """
         Generates authentic Siamraj Photo Report matching the company template:
-          - Multiple Cover Sheets supported (1 Cover Sheet per pump in the job)
+          - Multiple Cover Sheets supported (1 Cover Sheet per pump in the job, optional via include_cover)
           - Photo Pages (4 photos/page arranged 2x2 with Figure & Description)
           - Recommended section and Signatures on EVERY photo page
           - Job No. and Reported By are user-specified (no hardcoded defaults)
@@ -1512,6 +1752,7 @@ class IsoPdfEngine:
             }]
 
         ticket = data.get("ticket_no") or data.get("request_no") or "-"
+        logo_file = self._get_logo_path()
 
         for c_idx, c_info in enumerate(covers_list):
             cust = c_info.get("customer") or data.get("customer") or "-"
@@ -1551,61 +1792,19 @@ class IsoPdfEngine:
                 cover_photos = photos if c_idx == 0 else []
 
             # -------------------------------------------------------------
-            # COVER SHEET (Sheet1 style) FOR THIS PUMP
+            # COVER SHEET (Sheet1 style) FOR THIS PUMP (skipped if unified cover already prepended)
             # -------------------------------------------------------------
-            cover_page = doc.new_page(width=595.3, height=841.9)
-            if self.has_th_font:
-                cover_page.insert_font(fontname="th", fontfile=FONT_TH)
-                cover_page.insert_font(fontname="thb", fontfile=FONT_TH_B)
-
-            # Outer border
-            cover_page.draw_rect(pymupdf.Rect(30, 30, 565, 812), color=(0, 0, 0), width=1.5)
-
-            # Top Header: Official Siamraj Logo & Company Name
-            logo_file = self._get_logo_path()
-            if logo_file:
-                lw = 100
-                lh = 100 / 1.233
-                lx = (595.3 - lw) / 2
-                cover_page.insert_image(pymupdf.Rect(lx, 55, lx + lw, 55 + lh), filename=logo_file)
-
-            def _center_cover_text(y_pos, txt, size=14, bold=False):
-                try:
-                    f_obj = pymupdf.Font(fontfile=FONT_TH_B if bold else FONT_TH)
-                    tw = f_obj.text_length(txt, fontsize=size)
-                except Exception:
-                    tw = len(txt) * size * 0.5
-                cover_page.insert_text(pymupdf.Point(297.65 - tw/2, y_pos), txt, fontsize=size, fontname="thb" if bold else "th", fontfile=FONT_TH_B if bold else FONT_TH)
-
-            _center_cover_text(160, "บริษัท สยามราช จำกัด (มหาชน)", size=17.5, bold=True)
-            _center_cover_text(178, "SIAMRAJ PUBLIC COMPANY LIMITED", size=11.5, bold=True)
-
-            # Title: PHOTO REPORT frame
-            cover_page.draw_rect(pymupdf.Rect(160, 195, 435, 235), color=(0, 0, 0), width=1.0)
-            _center_cover_text(223, "PHOTO REPORT", size=20, bold=True)
-
-            cover_items = [
-                ("CUSTOMER", cust),
-                ("SITE", plant),
-                ("PUMP", pump),
-                ("MODEL", model),
-                ("S/N", sn),
-                ("JOB", job if job else "-"),
-            ]
-            y_start = 285
-            line_spacing = 42
-            for i, (label, val) in enumerate(cover_items):
-                y = y_start + (i * line_spacing)
-                self._insert_text(cover_page, 110, y, label, size=18, bold=True)
-                self._insert_text(cover_page, 205, y, ":", size=18, bold=True)
-                self._insert_text(cover_page, 225, y, str(val), size=18, bold=True, max_w=310)
-
-            # Bottom footer on cover
-            cover_page.draw_line(pymupdf.Point(50, 745), pymupdf.Point(545, 745), color=(0.7, 0.7, 0.7), width=0.8)
-            if date_str and date_str != "-":
-                self._insert_text(cover_page, 110, 770, f"DATE : {date_str}", size=12, bold=True)
-            if reported_by and reported_by != "-":
-                self._insert_text(cover_page, 340, 770, f"REPORTED BY : {reported_by}", size=12, bold=True)
+            if include_cover:
+                self._render_cover_page(
+                    doc=doc,
+                    cust=cust,
+                    plant=plant,
+                    pumps=[{"pump_brand": pump, "model": model, "serial_no": sn}],
+                    job=job,
+                    date_str=date_str,
+                    reported_by=reported_by,
+                    cover_title="PHOTO REPORT",
+                )
 
             # -------------------------------------------------------------
             # PHOTO REPORT PAGES (Sheet '1', '2'...) FOR THIS PUMP

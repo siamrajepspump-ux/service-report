@@ -4479,11 +4479,16 @@
 
         <div class="flex items-center space-x-2 shrink-0">
 
+          <button type="button" id="pdfModalShareBtn" onclick="shareCurrentModalPdf()" class="text-xs bg-blue-600 hover:bg-blue-500 text-white px-2.5 sm:px-3 py-1.5 rounded-lg flex items-center space-x-1 cursor-pointer shadow-xs" title="ส่ง / แชร์ไฟล์ PDF ทันที (Line / Email)">
+            <i data-lucide="share-2" class="w-3.5 h-3.5"></i>
+            <span class="hidden sm:inline">แชร์ PDF</span>
+          </button>
+
           <a id="pdfModalOpenTabBtn" href="#" target="_blank" rel="noopener noreferrer" class="text-xs bg-indigo-600 hover:bg-indigo-700 text-white px-2.5 sm:px-3 py-1.5 rounded-lg flex items-center space-x-1 cursor-pointer shadow-xs" title="เปิดดูเอกสารฉบับเต็มในแท็บใหม่">
             <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
             <span class="hidden sm:inline">เปิดแท็บใหม่</span>
           </a>
-          <a id="pdfModalDownloadBtn" href="#" download class="text-xs bg-slate-700 hover:bg-slate-600 text-white px-2.5 sm:px-3 py-1.5 rounded-lg flex items-center space-x-1 cursor-pointer">
+          <a id="pdfModalDownloadBtn" href="#" download onclick="return downloadCurrentModalPdf(event)" class="text-xs bg-slate-700 hover:bg-slate-600 text-white px-2.5 sm:px-3 py-1.5 rounded-lg flex items-center space-x-1 cursor-pointer">
 
             <i data-lucide="download" class="w-3.5 h-3.5"></i>
 
@@ -4502,22 +4507,26 @@
       </div>
 
       <!-- Mobile Quick Actions & Direct Download Bar (Always accessible on Phone Screens) -->
-      <div id="pdfModalMobileBar" class="sm:hidden bg-gradient-to-r from-red-50 via-slate-50 to-amber-50 border-b border-slate-200 p-2.5 space-y-2">
+      <div id="pdfModalMobileBar" class="sm:hidden bg-gradient-to-r from-blue-50 via-slate-50 to-emerald-50 border-b border-slate-200 p-2.5 space-y-2">
         <div class="flex items-center justify-between text-xs">
           <span class="font-bold text-slate-800 flex items-center space-x-1.5">
             <i data-lucide="check-circle" class="w-4 h-4 text-emerald-600"></i>
-            <span>สร้างเอกสารสำเร็จแล้ว</span>
+            <span>ไฟล์ PDF พร้อมใช้งานแล้ว</span>
           </span>
-          <span class="text-[11px] text-slate-500">แตะเพื่อดาวน์โหลดหรือเปิดดู</span>
+          <span class="text-[10px] text-slate-500">ส่งเป็นไฟล์ .pdf ได้เลย</span>
         </div>
-        <div class="flex items-center gap-2">
-          <a id="pdfModalMobileDlBtn" href="#" download class="flex-1 py-2 px-3 bg-red-600 hover:bg-red-700 active:bg-red-800 text-white rounded-xl text-xs font-bold flex items-center justify-center space-x-1.5 shadow transition cursor-pointer">
-            <i data-lucide="download" class="w-4 h-4 text-yellow-300"></i>
-            <span>ดาวน์โหลด PDF</span>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button type="button" id="pdfModalMobileShareBtn" onclick="shareCurrentModalPdf()" class="py-2 px-2 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white rounded-xl text-[11px] font-bold flex items-center justify-center space-x-1 shadow transition cursor-pointer">
+            <i data-lucide="share-2" class="w-3.5 h-3.5 text-white shrink-0"></i>
+            <span>แชร์ / ส่ง</span>
+          </button>
+          <a id="pdfModalMobileDlBtn" href="#" download onclick="return downloadCurrentModalPdf(event)" class="py-2 px-2 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white rounded-xl text-[11px] font-bold flex items-center justify-center space-x-1 shadow transition cursor-pointer">
+            <i data-lucide="download" class="w-3.5 h-3.5 text-emerald-100 shrink-0"></i>
+            <span>โหลด .pdf</span>
           </a>
-          <a id="pdfModalMobileTabBtn" href="#" target="_blank" rel="noopener noreferrer" class="flex-1 py-2 px-3 bg-slate-800 hover:bg-slate-700 active:bg-slate-900 text-white rounded-xl text-xs font-bold flex items-center justify-center space-x-1.5 shadow transition cursor-pointer">
-            <i data-lucide="external-link" class="w-4 h-4 text-indigo-300"></i>
-            <span>เปิดดูเต็มจอ</span>
+          <a id="pdfModalMobileTabBtn" href="#" target="_blank" rel="noopener noreferrer" class="py-2 px-2 bg-slate-800 hover:bg-slate-700 active:bg-slate-900 text-white rounded-xl text-[11px] font-bold flex items-center justify-center space-x-1 shadow transition cursor-pointer">
+            <i data-lucide="external-link" class="w-3.5 h-3.5 text-indigo-300 shrink-0"></i>
+            <span>เปิดดู</span>
           </a>
         </div>
       </div>
@@ -4638,7 +4647,7 @@
 
 
 
-  <script src="app.js?v=20261222_v63_production_audit_clean"></script>
+  <script src="app.js?v=20261222_v64_cover_page_and_android_pdf"></script>
 
 
 
@@ -4818,6 +4827,11 @@
         </button>
       </div>
 
+      <div class="px-5 py-2 bg-emerald-50 border-b border-emerald-200 flex items-center space-x-2 text-[11px] text-emerald-900 font-medium">
+        <i data-lucide="book-open" class="w-4 h-4 text-emerald-600 shrink-0"></i>
+        <span><strong>หน้าปกรายงาน (Cover Page)</strong> จะถูกเพิ่มให้อัตโนมัติที่หน้า 1 พร้อมข้อมูลปั๊มทุกตัวที่เลือก</span>
+      </div>
+
       <div class="px-5 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
         <div class="flex flex-wrap items-center gap-1.5">
           <button type="button" onclick="selectCustomerExportPreset('customer')" class="px-2.5 py-1 bg-emerald-100 hover:bg-emerald-200 text-emerald-800 font-bold rounded-lg transition cursor-pointer">
@@ -4853,6 +4867,57 @@
           <i data-lucide="download" class="w-4 h-4"></i>
           <span>ดาวน์โหลด .pdf</span>
         </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: CUSTOMER PDF READY TO SHARE / DOWNLOAD (ANDROID-SAFE 0ms GESTURE) ================= -->
+  <div id="modalCustomerPdfReady" class="hidden fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-[60] flex items-center justify-center p-3 sm:p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full border border-slate-200 overflow-hidden">
+      <div class="px-5 py-4 bg-gradient-to-r from-blue-700 to-emerald-700 text-white flex items-center justify-between">
+        <div class="flex items-center space-x-2.5">
+          <div class="p-2 bg-white/15 rounded-xl">
+            <i data-lucide="file-check-2" class="w-5 h-5 text-white"></i>
+          </div>
+          <div>
+            <h3 class="font-bold text-sm sm:text-base">ไฟล์ PDF พร้อมส่งลูกค้าแล้ว!</h3>
+            <p id="readyPdfSubText" class="text-[11px] text-blue-100">มีหน้าปกรายงาน (หน้า 1) อัตโนมัติเรียบร้อย</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeReadyPdfModal()" class="p-1.5 rounded-lg hover:bg-white/15 text-white cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4">
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-start space-x-3">
+          <div class="p-2 bg-red-100 text-red-700 rounded-lg shrink-0 font-extrabold text-[10px]">PDF</div>
+          <div class="min-w-0 flex-1">
+            <div id="readyPdfFileName" class="text-xs font-bold text-slate-800 break-words leading-snug">-</div>
+            <div id="readyPdfFileMeta" class="text-[11px] text-slate-500 mt-0.5">-</div>
+          </div>
+        </div>
+
+        <div class="space-y-2.5">
+          <button type="button" id="btnReadyPdfShare" onclick="triggerReadyPdfShare()" class="w-full py-3 px-4 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white rounded-xl text-sm font-bold flex items-center justify-center space-x-2 shadow-md transition cursor-pointer">
+            <i data-lucide="share-2" class="w-4 h-4 shrink-0"></i>
+            <span>ส่ง / แชร์ไฟล์ PDF ทันที (LINE / Email)</span>
+          </button>
+
+          <button type="button" id="btnReadyPdfDownload" onclick="triggerReadyPdfDownload()" class="w-full py-3 px-4 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 active:from-emerald-800 text-white rounded-xl text-sm font-bold flex items-center justify-center space-x-2 shadow-sm transition cursor-pointer">
+            <i data-lucide="download" class="w-4 h-4 shrink-0"></i>
+            <span>บันทึกเป็นไฟล์ .pdf ลงเครื่อง</span>
+          </button>
+
+          <button type="button" onclick="previewReadyPdf()" class="w-full py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold flex items-center justify-center space-x-1.5 transition cursor-pointer">
+            <i data-lucide="eye" class="w-4 h-4 shrink-0"></i>
+            <span>เปิดดูพรีวิวเอกสาร</span>
+          </button>
+        </div>
+
+        <p class="text-[11px] text-slate-500 text-center leading-relaxed">
+          💡 <strong>มือถือ Android:</strong> กดปุ่มสีน้ำเงิน <strong>"ส่ง / แชร์ไฟล์ PDF ทันที"</strong> เพื่อส่งไฟล์ <code>.pdf</code> เข้า LINE / Email ได้โดยตรง (ไม่เด้งเข้า WPS) หรือกดปุ่มสีเขียวเพื่อบันทึกลงโฟลเดอร์ Downloads ครับ
+        </p>
       </div>
     </div>
   </div>

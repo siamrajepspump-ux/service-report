@@ -2380,7 +2380,7 @@ def submit_and_generate(payload: SubmitPayload):
                     if not str(inst_data.get("reported_by") or "").strip() or str(inst_data.get("reported_by") or "").strip() == "-":
                         inst_data["reported_by"] = inst_data.get("serviced_by") or data.get("serviced_by") or ""
 
-                    pdf_engine.generate_photo_report(inst_data, inst_photos, out_path)
+                    pdf_engine.generate_photo_report(inst_data, inst_photos, out_path, include_cover=(not payload.custom_export))
 
                     if not payload.preview_only:
                         try:
@@ -2617,7 +2617,7 @@ def submit_and_generate(payload: SubmitPayload):
 
             try:
 
-                pdf_engine.generate_photo_report(data, photos, photo_report_path)
+                pdf_engine.generate_photo_report(data, photos, photo_report_path, include_cover=(not payload.custom_export))
 
                 generated_files["PHOTO_REPORT"] = f"/api/download/{ticket}/PHOTO_{ticket}.pdf"
 
@@ -2708,16 +2708,133 @@ def submit_and_generate(payload: SubmitPayload):
     named_report_pdf = gas_sync.build_report_pdf_filename(ticket, customer, job_detail)
 
     if payload.custom_export:
-        # Custom Customer-Selected PDF: save to CUSTOMER_{ticket}.pdf without touching Drive or ALL_{ticket}.pdf
+        # Custom Customer-Selected PDF: ALWAYS prepend official Photo-Report-style Cover Page (Page 1)
+        # populated automatically from filled Pump Set(s) (1 pump or 2+ pumps), without touching Drive or ALL_{ticket}.pdf.
+        if len(ordered_merge_paths) == 0:
+            raise HTTPException(status_code=400, detail="กรุณาเลือกใบงานอย่างน้อย 1 ใบก่อนส่งออก PDF")
+
+        def _clean_cover_val(v):
+            s = str(v or "").strip()
+            return "" if s in ("", "-", "nan", "none", "None") else s
+
+        cover_pumps: List[Dict[str, str]] = []
+        raw_pump_sets = data.get("pump_sets") if isinstance(data.get("pump_sets"), list) else []
+        ps_by_id = {ps.get("id"): ps for ps in raw_pump_sets if isinstance(ps, dict) and ps.get("id")}
+        ps_rank = {ps.get("id"): (ps.get("num") if isinstance(ps.get("num"), int) else (idx + 1)) for idx, ps in enumerate(raw_pump_sets) if isinstance(ps, dict) and ps.get("id")}
+
+        selected_insts = payload.form_instances if (payload.form_instances and len(payload.form_instances) > 0) else []
+        # Gather pump info in exact Pump Set order for selected pump-level forms
+        seen_ps_ids: List[str] = []
+        insts_by_ps: Dict[str, List[Dict[str, Any]]] = {}
+        for inst in selected_insts:
+            c_code = inst.get("code") or ""
+            if c_code in ("FM-EPS-21", "FM-EPS-45"):
+                continue
+            ps_id = inst.get("pumpSetId") or ""
+            if ps_id:
+                if ps_id not in insts_by_ps:
+                    insts_by_ps[ps_id] = []
+                    seen_ps_ids.append(ps_id)
+                insts_by_ps[ps_id].append(inst)
+
+        seen_ps_ids.sort(key=lambda pid: ps_rank.get(pid, 999))
+
+        for ps_id in seen_ps_ids:
+            ps_obj = ps_by_id.get(ps_id) or {}
+            p_brand = _clean_cover_val(ps_obj.get("pump_brand"))
+            p_model = _clean_cover_val(ps_obj.get("pump_model") or ps_obj.get("model"))
+            p_sn = _clean_cover_val(ps_obj.get("serial_no"))
+            # Backfill from any selected form instance inside this Pump Set if Pump Set header was left blank
+            for inst in insts_by_ps.get(ps_id, []):
+                idict = inst.get("data") if isinstance(inst.get("data"), dict) else {}
+                if not p_brand:
+                    p_brand = _clean_cover_val(idict.get("pump_brand") or idict.get("brand"))
+                if not p_model:
+                    p_model = _clean_cover_val(idict.get("pump_model") or idict.get("model") or idict.get("sheet_model"))
+                if not p_sn:
+                    p_sn = _clean_cover_val(idict.get("serial_no") or idict.get("sheet_serial"))
+            cover_pumps.append({
+                "pump_brand": p_brand or "-",
+                "model": p_model or "-",
+                "serial_no": p_sn or "-",
+            })
+
+        # Fallback if only job-level forms were selected (or legacy instances without pumpSetId): use filled pump_sets or top-level data
+        if not cover_pumps and raw_pump_sets:
+            for ps_obj in raw_pump_sets:
+                if not isinstance(ps_obj, dict):
+                    continue
+                p_brand = _clean_cover_val(ps_obj.get("pump_brand"))
+                p_model = _clean_cover_val(ps_obj.get("pump_model") or ps_obj.get("model"))
+                p_sn = _clean_cover_val(ps_obj.get("serial_no"))
+                if p_brand or p_model or p_sn:
+                    cover_pumps.append({
+                        "pump_brand": p_brand or "-",
+                        "model": p_model or "-",
+                        "serial_no": p_sn or "-",
+                    })
+
+        if not cover_pumps:
+            cover_pumps.append({
+                "pump_brand": _clean_cover_val(data.get("pump_brand") or data.get("product_code")) or "-",
+                "model": _clean_cover_val(data.get("pump_model") or data.get("model")) or "-",
+                "serial_no": _clean_cover_val(data.get("serial_no")) or "-",
+            })
+
+        # Resolve cover metadata (Job, Date, Reported By, Plant/Site) cleanly from selected forms + CRM
+        cover_job = ""
+        cover_date = ""
+        cover_reported_by = ""
+        cover_plant = _clean_cover_val(data.get("plant") or data.get("site"))
+        for inst in selected_insts:
+            idict = inst.get("data") if isinstance(inst.get("data"), dict) else {}
+            if not cover_job:
+                cover_job = _clean_cover_val(idict.get("job") or idict.get("photo_job"))
+            if not cover_date:
+                cover_date = _clean_cover_val(idict.get("date_dmy") or idict.get("serviced_date") or idict.get("cr_date") or idict.get("date"))
+            if not cover_reported_by:
+                cover_reported_by = _clean_cover_val(idict.get("reported_by") or idict.get("serviced_by") or idict.get("tech_name"))
+            if not cover_plant:
+                cover_plant = _clean_cover_val(idict.get("plant") or idict.get("site"))
+
+        if not cover_job:
+            cover_job = _clean_cover_val(data.get("photo_job") or job_detail or data.get("job_no") or data.get("job"))
+        if not cover_date:
+            cover_date = _clean_cover_val(data.get("serviced_date") or data.get("date_dmy") or data.get("date") or data.get("cr_date"))
+        if not cover_reported_by:
+            cover_reported_by = _clean_cover_val(data.get("reported_by") or data.get("serviced_by") or data.get("tech_name") or data.get("exp_sr_tech_name"))
+
+        selected_codes = [inst.get("code") for inst in selected_insts if inst.get("code")]
+        cover_title = "PHOTO REPORT" if (selected_codes and all(c == "PHOTO_REPORT" for c in selected_codes) and not payload.include_service_request) else "SERVICE REPORT"
+
+        cover_data = {
+            "customer": _clean_cover_val(customer) or "-",
+            "plant": cover_plant or "-",
+            "job": cover_job or "-",
+            "date": cover_date or "-",
+            "reported_by": cover_reported_by or "",
+        }
+        cover_path = os.path.join(ticket_out_dir, f"COVER_{ticket}.pdf")
+        try:
+            pdf_engine.generate_report_cover_pdf(
+                cover_data,
+                cover_path,
+                pumps=cover_pumps,
+                cover_title=cover_title,
+            )
+            if os.path.exists(cover_path):
+                ordered_merge_paths.insert(0, cover_path)
+                generated_files["COVER_PAGE"] = f"/api/download/{ticket}/COVER_{ticket}.pdf"
+        except Exception as ce:
+            print(f"[CustomExport] Error generating mandatory Cover Page: {ce}")
+
         custom_out_name = f"CUSTOMER_{ticket}.pdf"
         custom_out_path = os.path.join(ticket_out_dir, custom_out_name)
         if len(ordered_merge_paths) > 1:
             pdf_engine.merge_pdf_package(ordered_merge_paths, custom_out_path)
-        elif len(ordered_merge_paths) == 1:
+        else:
             import shutil
             shutil.copyfile(ordered_merge_paths[0], custom_out_path)
-        else:
-            raise HTTPException(status_code=400, detail="กรุณาเลือกใบงานอย่างน้อย 1 ใบก่อนส่งออก PDF")
 
         generated_files["CUSTOMER_MERGED"] = f"/api/download/{ticket}/{custom_out_name}"
         return {
@@ -2725,6 +2842,7 @@ def submit_and_generate(payload: SubmitPayload):
             "ticket_no": ticket,
             "status": "custom_export",
             "named_filename": named_report_pdf,
+            "cover_pumps_count": len(cover_pumps),
             "preview_url": f"/api/download/{ticket}/{custom_out_name}",
             "download_url": f"/api/download/{ticket}/{custom_out_name}?download=1",
             "generated_files": generated_files
@@ -3006,14 +3124,31 @@ def download_pdf(ticket_no: str, filename: str, download: int = 0):
         cust_name = s_data.get("customer") or s_data.get("Customer") or s_data.get("exp_customer") or s_data.get("sat_customer") or ""
         download_filename = gas_sync.build_report_pdf_filename(ticket, cust_name, job_detail)
 
-    media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" if filename.endswith(".xlsx") else "application/pdf"
-    no_cache_headers = {
+    is_xlsx = filename.endswith(".xlsx")
+    force_download = (download == 1 or is_xlsx)
+    # On Android Chrome/Samsung Internet, serving application/pdf with download=1 causes WPS Office
+    # to hijack the file open intent instead of saving a .pdf file. Using application/octet-stream +
+    # X-Content-Type-Options: nosniff + explicit RFC 5987 Content-Disposition attachment forces a clean .pdf save!
+    if is_xlsx:
+        media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    elif force_download:
+        media_type = "application/octet-stream"
+    else:
+        media_type = "application/pdf"
+
+    from urllib.parse import quote
+    safe_ext = ".xlsx" if is_xlsx else ".pdf"
+    ascii_fallback = f"REPORT_{ticket}{safe_ext}"
+    encoded_utf8_name = quote(download_filename, safe="")
+    disp_type = "attachment" if force_download else "inline"
+    resp_headers = {
         "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
         "Pragma": "no-cache",
-        "Expires": "0"
+        "Expires": "0",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Disposition": f"{disp_type}; filename=\"{ascii_fallback}\"; filename*=UTF-8''{encoded_utf8_name}",
     }
-    disp_type = "attachment" if (download == 1 or filename.endswith(".xlsx")) else "inline"
-    return FileResponse(file_path, media_type=media_type, filename=download_filename, content_disposition_type=disp_type, headers=no_cache_headers)
+    return FileResponse(file_path, media_type=media_type, headers=resp_headers)
 
 
 

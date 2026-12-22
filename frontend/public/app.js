@@ -9805,19 +9805,138 @@ async function submitAndGenerate() {
   }
 }
 
-function triggerRealPdfDownload(downloadUrl, suggestedName) {
+window._readyExportPdf = null;
+window._modalPdfReady = null;
+
+function isMobileBrowser() {
+  return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent || "");
+}
+
+function triggerRealPdfDownload(downloadUrl, suggestedName, preloadedBlob = null) {
+  const safeName = (suggestedName || "service_report.pdf").endsWith(".pdf")
+    ? (suggestedName || "service_report.pdf")
+    : `${suggestedName}.pdf`;
+
+  if (preloadedBlob instanceof Blob && preloadedBlob.size > 0) {
+    try {
+      // Force application/octet-stream so Android Chrome saves a real .pdf file into Downloads
+      // instead of handing application/pdf straight to WPS Office!
+      const octetBlob = new Blob([preloadedBlob], { type: "application/octet-stream" });
+      const blobUrl = URL.createObjectURL(octetBlob);
+      const a = document.createElement("a");
+      a.href = blobUrl;
+      a.download = safeName;
+      a.style.display = "none";
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => {
+        try { document.body.removeChild(a); } catch (_) {}
+        try { URL.revokeObjectURL(blobUrl); } catch (_) {}
+      }, 60000);
+      return;
+    } catch (e) {
+      console.warn("Blob download fallback to direct URL:", e);
+    }
+  }
+
   if (!downloadUrl) return;
   const sep = downloadUrl.includes("?") ? "&" : "?";
-  const finalUrl = encodeURI(downloadUrl) + `${sep}_t=${Date.now()}`;
+  const hasDl = /[?&]download=1\b/.test(downloadUrl);
+  const finalUrl = encodeURI(downloadUrl) + `${sep}${hasDl ? "" : "download=1&"}_t=${Date.now()}`;
   const a = document.createElement("a");
   a.href = finalUrl;
-  a.download = suggestedName || "service_report.pdf";
+  a.download = safeName;
   a.style.display = "none";
   document.body.appendChild(a);
   a.click();
   setTimeout(() => {
     try { document.body.removeChild(a); } catch (_) {}
-  }, 800);
+  }, 1500);
+}
+
+function openReadyPdfModal(readyObj) {
+  window._readyExportPdf = readyObj;
+  const modal = document.getElementById("modalCustomerPdfReady");
+  if (!modal) return;
+  const nameEl = document.getElementById("readyPdfFileName");
+  const metaEl = document.getElementById("readyPdfFileMeta");
+  const subEl = document.getElementById("readyPdfSubText");
+  const shareBtn = document.getElementById("btnReadyPdfShare");
+
+  if (nameEl) nameEl.innerText = readyObj.fileName || "service_report.pdf";
+  const sizeKb = readyObj.blob ? Math.max(1, Math.round(readyObj.blob.size / 1024)) : 0;
+  const sizeText = sizeKb >= 1024 ? `${(sizeKb / 1024).toFixed(2)} MB` : `${sizeKb} KB`;
+  const pumpNote = readyObj.coverPumpsCount > 1 ? ` • หน้าปก ${readyObj.coverPumpsCount} ปั๊ม` : " • รวมหน้าปกหน้า 1";
+  if (metaEl) metaEl.innerText = `ไฟล์เอกสาร PDF (${sizeText}) • ${readyObj.countTotal || 1} ใบงาน${pumpNote}`;
+  if (subEl) subEl.innerText = "พร้อมส่งต่อเป็นไฟล์ .pdf จริงผ่าน LINE / Email หรือบันทึกลงเครื่อง";
+
+  if (shareBtn) {
+    const canNativeShare = Boolean(
+      readyObj.file &&
+      navigator.share &&
+      (!navigator.canShare || navigator.canShare({ files: [readyObj.file] }))
+    );
+    shareBtn.classList.toggle("hidden", !canNativeShare);
+  }
+
+  modal.classList.remove("hidden");
+  initIcons();
+}
+
+function closeReadyPdfModal() {
+  const modal = document.getElementById("modalCustomerPdfReady");
+  if (modal) modal.classList.add("hidden");
+}
+
+function triggerReadyPdfShare() {
+  const ready = window._readyExportPdf;
+  if (!ready) return;
+  if (ready.file && navigator.share) {
+    // CRITICAL FOR ANDROID CHROME: call navigator.share() synchronously inside click handler (0ms delay!)
+    // so transient user-gesture activation is 100% valid!
+    try {
+      const sharePromise = navigator.share({
+        title: ready.fileName,
+        text: `เอกสารรายงานการบริการ ${ready.fileName}`,
+        files: [ready.file]
+      });
+      sharePromise
+        .then(() => {
+          showToast("เปิดหน้าต่างส่งไฟล์ PDF เรียบร้อยแล้ว!");
+        })
+        .catch((err) => {
+          if (err && err.name === "AbortError") return;
+          console.warn("Native share error:", err);
+          showToast("ไม่สามารถเปิดแชร์ตรงได้ กำลังดาวน์โหลดเป็นไฟล์ .pdf แทนครับ");
+          triggerReadyPdfDownload();
+        });
+      return;
+    } catch (e) {
+      console.warn("Sync share error:", e);
+    }
+  }
+  showToast("เบราว์เซอร์นี้ไม่รองรับการแชร์ไฟล์ตรง กำลังดาวน์โหลดไฟล์ .pdf ให้แทนครับ");
+  triggerReadyPdfDownload();
+}
+
+function triggerReadyPdfDownload() {
+  const ready = window._readyExportPdf;
+  if (!ready) return;
+  // On Android Chrome, hitting backend ?download=1 (application/octet-stream + Content-Disposition: attachment)
+  // OR octet-stream Blob URL saves a clean .pdf file into Downloads without WPS hijacking.
+  if (isMobileBrowser() && ready.downloadUrl) {
+    triggerRealPdfDownload(ready.downloadUrl, ready.fileName, null);
+  } else {
+    triggerRealPdfDownload(ready.downloadUrl, ready.fileName, ready.blob || null);
+  }
+  showToast(`กำลังดาวน์โหลดไฟล์ "${ready.fileName}" ลงเครื่อง (โฟลเดอร์ Downloads)...`, 4000);
+}
+
+function previewReadyPdf() {
+  const ready = window._readyExportPdf;
+  if (!ready) return;
+  closeReadyPdfModal();
+  openPdfModal(`พรีวิวส่งลูกค้า (${ready.countTotal || 1} ใบ): ${ready.fileName}`, ready.previewUrl, ready.fileName, ready.blob || null);
 }
 
 function openCustomerExportModal() {
@@ -9973,6 +10092,7 @@ async function shareOrDownloadPdf(pdfUrl, fileName) {
 async function exportCustomerSelectedPdf(mode = "download") {
   if (_busyActive) return;
 
+  const tapStartMs = Date.now();
   const isPreview = (mode === true || mode === "preview");
   const isShare = (mode === "share");
 
@@ -9996,9 +10116,9 @@ async function exportCustomerSelectedPdf(mode = "download") {
   const countTotal = selectedInstances.length + (includeSrReq ? 1 : 0);
   showBusyOverlay(
     isPreview
-      ? `กำลังสร้างพรีวิวสำหรับลูกค้า (${countTotal} ใบ)`
-      : (isShare ? `กำลังเตรียมไฟล์ PDF เพื่อส่ง/แชร์ (${countTotal} ใบ)` : `กำลังสร้างไฟล์ PDF ส่งลูกค้า (${countTotal} ใบ)`),
-    "กำลังรวมเฉพาะใบงานที่เลือก (ไม่กระทบข้อมูลฉบับเต็มบนคลาวด์)...",
+      ? `กำลังสร้างพรีวิวสำหรับลูกค้า (${countTotal} ใบ + หน้าปก)`
+      : (isShare ? `กำลังเตรียมไฟล์ PDF เพื่อส่ง/แชร์ (${countTotal} ใบ + หน้าปก)` : `กำลังสร้างไฟล์ PDF ส่งลูกค้า (${countTotal} ใบ + หน้าปก)`),
+    "กำลังจัดทำหน้าปกรายงาน (หน้า 1) และรวมเฉพาะใบงานที่เลือก...",
     25
   );
 
@@ -10024,25 +10144,74 @@ async function exportCustomerSelectedPdf(mode = "download") {
       throw new Error(errMsg || `Server Error ${res.status}`);
     }
     const result = await res.json();
-    updateBusyOverlay("สร้างไฟล์ PDF ส่งลูกค้าเรียบร้อยแล้ว!", 100);
-    hideBusyOverlay();
 
     if (result.ok) {
       const dlName = result.named_filename || `${ticketNo}.pdf`;
       const previewUrl = result.preview_url || result.generated_files?.CUSTOMER_MERGED;
       const dlUrl = result.download_url || (previewUrl ? `${previewUrl}?download=1` : "");
-      if (isPreview) {
-        openPdfModal(`พรีวิวส่งลูกค้า (${countTotal} ใบ): ${dlName}`, previewUrl, dlName);
-      } else if (isShare) {
-        const shared = await shareOrDownloadPdf(previewUrl, dlName);
-        if (!shared) {
-          openPdfModal(`เอกสารส่งลูกค้า (${countTotal} ใบ): ${dlName}`, previewUrl, dlName);
-          showToast("เบราว์เซอร์เครื่องนี้ไม่รองรับการแชร์ตรง เปิดหน้าต่างส่งออก/ดาวน์โหลดให้แล้วครับ");
+
+      // Pre-fetch PDF bytes while overlay is still visible so Share/Download works at 0ms gesture latency on Android!
+      let pdfBlob = null;
+      let pdfFile = null;
+      if (previewUrl) {
+        updateBusyOverlay("กำลังเตรียมไฟล์ .pdf ให้พร้อมส่ง...", 85);
+        try {
+          const sep = previewUrl.includes("?") ? "&" : "?";
+          const fResp = await fetch(encodeURI(previewUrl) + `${sep}_t=${Date.now()}`, { cache: "no-store" });
+          if (fResp.ok) {
+            pdfBlob = await fResp.blob();
+            pdfFile = new File([pdfBlob], dlName, { type: "application/pdf" });
+          }
+        } catch (fe) {
+          console.warn("Pre-fetch PDF blob warning:", fe);
         }
-      } else {
-        triggerRealPdfDownload(dlUrl, dlName);
-        showToast(`ดาวน์โหลดไฟล์ PDF ส่งลูกค้า "${dlName}" (${countTotal} ใบ) เรียบร้อยแล้ว!`);
       }
+
+      updateBusyOverlay("สร้างไฟล์ PDF ส่งลูกค้าเรียบร้อยแล้ว!", 100);
+      hideBusyOverlay();
+
+      const readyObj = {
+        blob: pdfBlob,
+        file: pdfFile,
+        fileName: dlName,
+        previewUrl: previewUrl,
+        downloadUrl: dlUrl,
+        countTotal: countTotal,
+        coverPumpsCount: result.cover_pumps_count || 1
+      };
+
+      if (isPreview) {
+        openPdfModal(`พรีวิวส่งลูกค้า (${countTotal} ใบ + หน้าปก): ${dlName}`, previewUrl, dlName, pdfBlob);
+      } else if (isShare) {
+        const elapsedMs = Date.now() - tapStartMs;
+        // Try immediate share ONLY if still within Android Chrome's transient user-activation window (~3s)
+        if (elapsedMs < 3000 && pdfFile && navigator.share && (!navigator.canShare || navigator.canShare({ files: [pdfFile] }))) {
+          try {
+            await navigator.share({
+              title: dlName,
+              text: `เอกสารรายงานการบริการ ${dlName}`,
+              files: [pdfFile]
+            });
+            showToast("เปิดหน้าต่างแชร์ไฟล์ PDF เรียบร้อยแล้ว");
+            return;
+          } catch (sErr) {
+            if (sErr && sErr.name === "AbortError") return;
+            console.warn("Immediate share expired/blocked, opening 1-tap Ready Modal:", sErr);
+          }
+        }
+        // Open 1-tap Ready Modal so user's fresh tap invokes navigator.share at 0ms (works 100% on Android Chrome!)
+        openReadyPdfModal(readyObj);
+      } else {
+        if (isMobileBrowser()) {
+          // On Android/iOS, present the 1-tap Ready Modal (Direct Share to LINE/Email + Safe .pdf Download without WPS)
+          openReadyPdfModal(readyObj);
+        } else {
+          triggerRealPdfDownload(dlUrl, dlName, pdfBlob);
+          showToast(`ดาวน์โหลดไฟล์ PDF ส่งลูกค้า "${dlName}" (${countTotal} ใบ + หน้าปก) เรียบร้อยแล้ว!`);
+        }
+      }
+    } else {
+      hideBusyOverlay();
     }
   } catch (e) {
     hideBusyOverlay();
@@ -10253,7 +10422,7 @@ function renderPdfLinks(ticketNo, files, drivePdfUrl) {
 
 // =============================================================================
 
-function openPdfModal(title, url, customDownloadFilename = "") {
+function openPdfModal(title, url, customDownloadFilename = "", preloadedBlob = null) {
   const sep = url.includes("?") ? "&" : "?";
   const safeUrl = encodeURI(url) + `${sep}_t=${Date.now()}`;
   const safeDownloadUrl = encodeURI(url) + `${sep}download=1&_t=${Date.now()}`;
@@ -10294,24 +10463,71 @@ function openPdfModal(title, url, customDownloadFilename = "") {
   if (dlBtn) dlBtn.setAttribute("download", suggestedName);
   if (mobileDlBtn) mobileDlBtn.setAttribute("download", suggestedName);
 
+  // Preload PDF Blob + File in memory so tapping "แชร์ / ส่ง" inside preview modal triggers navigator.share at 0ms!
+  window._modalPdfReady = {
+    url: url,
+    safeUrl: safeUrl,
+    downloadUrl: safeDownloadUrl,
+    fileName: suggestedName,
+    blob: preloadedBlob || null,
+    file: (preloadedBlob instanceof Blob) ? new File([preloadedBlob], suggestedName, { type: "application/pdf" }) : null
+  };
+  if (!preloadedBlob) {
+    fetch(safeUrl, { cache: "no-store" })
+      .then(r => r.ok ? r.blob() : null)
+      .then(b => {
+        if (b && window._modalPdfReady && window._modalPdfReady.safeUrl === safeUrl) {
+          window._modalPdfReady.blob = b;
+          window._modalPdfReady.file = new File([b], suggestedName, { type: "application/pdf" });
+        }
+      })
+      .catch(() => {});
+  }
+
   document.getElementById("pdfModal").classList.remove("hidden");
   initIcons();
+  // NOTE: Removed legacy mobile auto-click target="_blank" because it caused Android OS
+  // to hijack the screen and open WPS Office instead of letting the user share/save a real .pdf file!
+}
 
-  // On mobile devices, also attempt direct download trigger
-  const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || window.innerWidth < 768;
-  if (isMobile) {
+function shareCurrentModalPdf() {
+  const m = window._modalPdfReady;
+  if (!m) return;
+  if (m.file && navigator.share && (!navigator.canShare || navigator.canShare({ files: [m.file] }))) {
     try {
-      const a = document.createElement("a");
-      a.href = safeUrl;
-      a.download = suggestedName;
-      a.target = "_blank";
-      document.body.appendChild(a);
-      a.click();
-      setTimeout(() => {
-        try { document.body.removeChild(a); } catch(_) {}
-      }, 500);
-    } catch (_) {}
+      navigator.share({
+        title: m.fileName,
+        text: `เอกสารรายงานการบริการ ${m.fileName}`,
+        files: [m.file]
+      })
+        .then(() => showToast("เปิดหน้าต่างแชร์ไฟล์ PDF เรียบร้อยแล้ว"))
+        .catch(err => {
+          if (err && err.name === "AbortError") return;
+          console.warn("Modal share fallback:", err);
+          triggerRealPdfDownload(m.downloadUrl, m.fileName, isMobileBrowser() ? null : m.blob);
+          showToast("ไม่สามารถเปิดแชร์ตรงได้ กำลังดาวน์โหลดเป็นไฟล์ .pdf แทนครับ");
+        });
+      return;
+    } catch (e) {
+      console.warn("Modal sync share error:", e);
+    }
   }
+  // Fallback if blob not yet loaded or browser doesn't support native file share
+  shareOrDownloadPdf(m.url, m.fileName).then(ok => {
+    if (!ok) {
+      triggerRealPdfDownload(m.downloadUrl, m.fileName, isMobileBrowser() ? null : m.blob);
+      showToast("กำลังดาวน์โหลดไฟล์ .pdf ลงเครื่องครับ");
+    }
+  });
+}
+
+function downloadCurrentModalPdf(ev) {
+  const m = window._modalPdfReady;
+  if (!m) return true;
+  if (ev && typeof ev.preventDefault === "function") ev.preventDefault();
+  triggerRealPdfDownload(m.downloadUrl, m.fileName, isMobileBrowser() ? null : m.blob);
+  showToast(`กำลังดาวน์โหลดไฟล์ "${m.fileName}"...`, 3500);
+  return false;
 }
 
 function closePdfModal() {

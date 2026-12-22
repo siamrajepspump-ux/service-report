@@ -193,7 +193,7 @@ def sync_to_google_sheet(ticket_no: str, data: Dict[str, Any], pdf_path: Optiona
             print(f"[GAS] Syncing ticket {ticket_no} to Google Sheets ({url[:45]}...)")
             
             # Google Apps Script web apps redirect 302 to googleusercontent.com
-            resp = requests.post(url, json=payload, timeout=45, allow_redirects=True)
+            resp = requests.post(url, json=payload, timeout=75, allow_redirects=True)
             if resp.status_code == 200:
                 res_data = resp.json()
                 cfg["last_synced"] = datetime.now().isoformat()

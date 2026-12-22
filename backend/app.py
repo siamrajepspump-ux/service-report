@@ -2741,7 +2741,9 @@ def submit_and_generate(payload: SubmitPayload):
 
 
 
-    # Save final report state & sync to Google Sheets ONLY when NOT in preview_only mode
+    # Save final report state & sync to Google Sheets + Google Drive ONLY when NOT in preview_only mode
+    drive_pdf_url = ""
+    gas_sync_ok = None
     if not payload.preview_only:
         data["_generated_files"] = generated_files
         data["_updated_at"] = data["_submitted_at"]
@@ -2756,7 +2758,7 @@ def submit_and_generate(payload: SubmitPayload):
         except Exception:
             pass
 
-        # Sync to Google Sheets & Google Drive in background (Hybrid Database)
+        # Wait for Google Drive PDF upload to finish so Drive is 100% updated immediately when submit returns!
         try:
             final_pdf_path = None
             if "ALL_MERGED" in generated_files:
@@ -2764,9 +2766,13 @@ def submit_and_generate(payload: SubmitPayload):
                 possible_path = os.path.join(ticket_out_dir, merged_filename)
                 if os.path.exists(possible_path):
                     final_pdf_path = possible_path
-            gas_sync.sync_to_google_sheet(ticket, data, pdf_path=final_pdf_path, async_mode=True)
+            gas_res = gas_sync.sync_to_google_sheet(ticket, data, pdf_path=final_pdf_path, async_mode=False)
+            if isinstance(gas_res, dict):
+                gas_sync_ok = bool(gas_res.get("ok"))
+                drive_pdf_url = str(gas_res.get("drive_pdf_url") or "")
         except Exception as ge:
-            print(f"[GAS] Auto-sync notification: {ge}")
+            gas_sync_ok = False
+            print(f"[GAS] Sync notification: {ge}")
     else:
         print(f"[Preview] Generated preview PDF(s) for {ticket} without modifying submitted state or Google Sheets")
 
@@ -2782,6 +2788,10 @@ def submit_and_generate(payload: SubmitPayload):
         "named_filename": named_report_pdf,
 
         "download_url": merged_dl_url,
+
+        "drive_pdf_url": drive_pdf_url,
+
+        "gas_sync_ok": gas_sync_ok,
 
         "generated_files": generated_files
 

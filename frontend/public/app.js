@@ -1404,6 +1404,46 @@ document.addEventListener("DOMContentLoaded", () => {
 
   }
 
+  // Global auto-save & background cloud sync whenever ANY form field changes
+  const editorRoot = document.getElementById("tab-service-report");
+  const IGNORE_AUTOSAVE_IDS = new Set(["sr_request_no", "bomSearchInput", "quickTicketInput", "heroRequestInput", "photoFileInput", "photoCameraInput", "hiddenReplacePhotoInput"]);
+  if (editorRoot) {
+    const _onAnyFormEdit = (ev) => {
+      const t = ev.target;
+      if (!t || !t.matches || !t.matches("input, textarea, select")) return;
+      if (t.type === "file" || IGNORE_AUTOSAVE_IDS.has(t.id)) return;
+      if (!state.packageInstances || state.packageInstances.length === 0) return;
+      scheduleAutoSaveDraft();
+    };
+    editorRoot.addEventListener("input", _onAnyFormEdit, true);
+    editorRoot.addEventListener("change", _onAnyFormEdit, true);
+  }
+
+  // Flush pending draft to server immediately when user switches app / locks phone screen
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden" && _autoCloudSyncTimer && !_busyActive) {
+      clearTimeout(_autoCloudSyncTimer);
+      _autoCloudSyncTimer = null;
+      try {
+        if (!state.packageInstances || state.packageInstances.length === 0) return;
+        const autoTicket = document.getElementById("sr_request_no")?.value?.trim() || state.currentTicket?.TicketNo;
+        if (!autoTicket || autoTicket === "DRAFT") return;
+        const liveData = stripDraftBloat(collectReportData(true));
+        const bodyStr = JSON.stringify({ ticket_no: autoTicket, data: liveData });
+        if (navigator.sendBeacon) {
+          navigator.sendBeacon("/api/reports/save-draft", new Blob([bodyStr], { type: "application/json" }));
+        } else {
+          fetch("/api/reports/save-draft", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: bodyStr,
+            keepalive: true
+          }).catch(() => {});
+        }
+      } catch (_) {}
+    }
+  });
+
 });
 
 
@@ -9653,12 +9693,16 @@ async function submitAndGenerate() {
     hideBusyOverlay();
 
     if (result.ok && result.generated_files) {
-      showToast("บันทึกและส่งเอกสารครบทุกใบขึ้น Google Drive เรียบร้อยแล้ว!");
+      if (result.gas_sync_ok === false) {
+        showToast("สร้าง PDF บนเซิร์ฟเวอร์แล้ว แต่การอัปโหลดขึ้น Google Drive ขัดข้อง กรุณากดส่งอีกครั้ง", "error");
+      } else {
+        showToast("บันทึกและอัปเดตไฟล์ PDF ฉบับล่าสุดครบทุกใบขึ้น Google Drive เรียบร้อยแล้ว!");
+      }
       setTimeout(() => loadReportsList(), 500);
       const mergedUrl = result.generated_files["ALL_MERGED"] || result.generated_files["FM-EPS-23"];
       const dlName = result.named_filename || `SERVICE_REPORT_${ticketNo}.pdf`;
       if (mergedUrl) {
-        openPdfModal(`บันทึกขึ้นคลาวด์แล้ว (ครบทุกใบ): ${dlName}`, mergedUrl, dlName);
+        openPdfModal(`บันทึกขึ้น Google Drive แล้ว (ครบทุกใบ): ${dlName}`, mergedUrl, dlName);
       }
     }
   } catch (e) {

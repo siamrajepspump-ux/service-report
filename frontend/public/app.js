@@ -2306,6 +2306,16 @@ function syncDraftAfterFormChange() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ticket_no: ticketNo, data: cleanData })
+      }).then(r => r.ok ? r.json() : null).then(res => {
+        if (res && res.saved_at) {
+          state.loadedServerUpdatedAt = res.saved_at;
+          state.hasUnsavedEdits = false;
+          cleanData._updated_at = res.saved_at;
+          try {
+            localStorage.setItem(`siamraj_draft_${ticketNo}`, JSON.stringify(cleanData));
+            localStorage.setItem(`siamraj_draft_time_${ticketNo}`, res.saved_at);
+          } catch (_) {}
+        }
       }).catch(() => {});
     }
   } catch (err) {
@@ -3221,6 +3231,14 @@ function saveCurrentActiveInstanceData(skipAutoSchedule = false) {
     const prevData = activeInst.data || {};
     const pageRecs = prevData.page_recommendations ? JSON.parse(JSON.stringify(prevData.page_recommendations)) : {};
     const photos = state.activePhotoReportPhotos || [];
+    // Flush live DOM values of EVERY photo's Figure & Description so mobile edits are NEVER lost!
+    photos.forEach(p => {
+      if (!p || !p.id) return;
+      const capEl = document.getElementById(`photo_caption_${p.id}`);
+      if (capEl) p.caption = capEl.value;
+      const figEl = document.getElementById(`photo_fig_${p.id}`);
+      if (figEl) p.figure = figEl.value.trim();
+    });
     const numPages = Math.max(1, Math.ceil(photos.length / 4));
     for (let p = 0; p < numPages; p++) {
       const el = document.getElementById(`photo_rec_page_${p}`);
@@ -7418,7 +7436,7 @@ function renderPhotoGallery() {
             <div class="flex items-center justify-between gap-1">
               <div class="flex items-center space-x-1.5">
                 <span class="text-[11px] font-bold text-slate-700 whitespace-nowrap">Figure :</span>
-                <input type="text" id="photo_fig_${p.id}" value="${p.figure || (globalIdx + 1)}" onchange="updatePhotoField('${p.id}', 'figure', this.value)" class="w-14 p-1 border rounded text-xs font-bold text-center bg-white border-slate-300 focus:border-purple-500">
+                <input type="text" id="photo_fig_${p.id}" value="${p.figure || (globalIdx + 1)}" oninput="updatePhotoField('${p.id}', 'figure', this.value)" onchange="updatePhotoField('${p.id}', 'figure', this.value)" class="w-14 p-1 border rounded text-xs font-bold text-center bg-white border-slate-300 focus:border-purple-500">
               </div>
               <div class="flex items-center space-x-1" title="สลับลำดับรูปภาพ">
                 <button type="button" onclick="movePhoto('${p.id}', -1)" ${isFirst ? 'disabled' : ''} title="เลื่อนไปก่อนหน้า" class="p-1 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition">
@@ -7431,7 +7449,7 @@ function renderPhotoGallery() {
             </div>
             <div>
               <label class="block text-[10px] font-medium text-slate-500 mb-0.5">Description :</label>
-              <textarea id="photo_caption_${p.id}" rows="2" onchange="updatePhotoField('${p.id}', 'caption', this.value)" placeholder="คำอธิบายภาพ..." class="w-full p-1.5 border rounded text-xs bg-white border-slate-300 focus:border-purple-500 resize-none leading-tight">${p.caption || ""}</textarea>
+              <textarea id="photo_caption_${p.id}" rows="2" oninput="updatePhotoField('${p.id}', 'caption', this.value)" onchange="updatePhotoField('${p.id}', 'caption', this.value)" placeholder="คำอธิบายภาพ..." class="w-full p-1.5 border rounded text-xs bg-white border-slate-300 focus:border-purple-500 resize-none leading-tight">${p.caption || ""}</textarea>
             </div>
           </div>
         </div>
@@ -7469,6 +7487,7 @@ function renderPhotoGallery() {
             <span class="text-[10.5px] font-normal text-slate-500 hidden sm:inline">พิมพ์ลงในช่อง Recommended ของแผ่นที่ ${pIdx + 1}</span>
           </label>
           <textarea id="photo_rec_page_${pIdx}" rows="2" 
+            oninput="updatePhotoPageRec(${pIdx}, this.value)"
             onchange="updatePhotoPageRec(${pIdx}, this.value)"
             placeholder="ระบุคำแนะนำหรือข้อเสนอแนะสำหรับรูปภาพในแผ่นที่ ${pIdx + 1} (จะพิมพ์ลงในส่วน Recommended ของแผ่นที่ ${pIdx + 1} ทั้ง PDF และ Excel)..."
             class="w-full p-2.5 border border-slate-300 rounded-lg text-sm bg-white focus:bg-white focus:border-amber-500 focus:ring-2 focus:ring-amber-200 transition resize-y">${recVal}</textarea>
@@ -7493,6 +7512,7 @@ function updatePhotoPageRec(pIdx, val) {
     const legacyEl = document.getElementById("photo_recommended");
     if (legacyEl) legacyEl.value = val;
   }
+  state.hasUnsavedEdits = true;
   scheduleCloudPhotoSync();
 }
 
@@ -7506,6 +7526,7 @@ function updatePhotoField(photoId, field, val) {
   if (activeInst && activeInst.data) {
     activeInst.data.photos = JSON.parse(JSON.stringify(state.activePhotoReportPhotos));
   }
+  state.hasUnsavedEdits = true;
   scheduleCloudPhotoSync();
 }
 

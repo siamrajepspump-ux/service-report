@@ -230,7 +230,7 @@ function applyPumpProfileToInstanceData(inst, ps) {
   if (!inst || !ps || isJobLevelCode(inst.code)) return;
   if (!inst.data) inst.data = {};
   const d = inst.data;
-  const brand = ps.pump_brand || "VIKING";
+  const brand = ps.pump_brand_is_other ? (ps.pump_brand || "") : (ps.pump_brand || "VIKING");
   const brandUpper = brand.toUpperCase();
   const isKnownBrand = ["VIKING", "GOULDS"].includes(brandUpper);
 
@@ -291,7 +291,7 @@ function applyPumpProfileToActiveDom(ps) {
     const el = document.getElementById(id);
     if (el && document.activeElement !== el) el.value = val || "";
   };
-  const brand = ps.pump_brand || "VIKING";
+  const brand = ps.pump_brand_is_other ? (ps.pump_brand || "") : (ps.pump_brand || "VIKING");
   const brandUpper = brand.toUpperCase();
   const isKnownBrand = ["VIKING", "GOULDS"].includes(brandUpper);
 
@@ -444,8 +444,34 @@ function renderPumpProfileCard() {
     summaryEl.innerText = summaryParts.length > 0 ? summaryParts.join(" • ") : "ยังไม่ได้ระบุรุ่นปั๊ม";
   }
 
+  const PRESET_BRANDS = ["VIKING", "GOULDS", "ROBUSCHI", "SUNDYNE"];
+  const brandSelEl = document.getElementById("ps_pump_brand");
+  const brandCustomEl = document.getElementById("ps_pump_brand_custom");
+  const rawBrand = String(activePs.pump_brand || "").trim();
+  const isCustomBrand = Boolean(activePs.pump_brand_is_other) || (rawBrand !== "" && !PRESET_BRANDS.includes(rawBrand.toUpperCase()));
+
+  if (brandSelEl && document.activeElement !== brandSelEl) {
+    if (isCustomBrand) {
+      brandSelEl.value = "Other";
+    } else if (rawBrand) {
+      brandSelEl.value = rawBrand.toUpperCase();
+    } else {
+      brandSelEl.value = "VIKING";
+    }
+  }
+  if (brandCustomEl) {
+    if (isCustomBrand) {
+      brandCustomEl.classList.remove("hidden");
+      if (document.activeElement !== brandCustomEl) {
+        brandCustomEl.value = (rawBrand && rawBrand.toLowerCase() !== "other") ? rawBrand : "";
+      }
+    } else {
+      brandCustomEl.classList.add("hidden");
+      if (document.activeElement !== brandCustomEl) brandCustomEl.value = "";
+    }
+  }
+
   const fields = [
-    ["ps_pump_brand", activePs.pump_brand || "VIKING"],
     ["ps_pump_model", activePs.pump_model || ""],
     ["ps_serial_no", activePs.serial_no || ""],
     ["ps_pump_code", activePs.pump_code || ""],
@@ -471,10 +497,35 @@ function renderPumpProfileCard() {
   if (chevron) chevron.style.transform = state.pumpProfileCollapsed ? "rotate(180deg)" : "rotate(0deg)";
 }
 
+function onPumpProfileBrandChange() {
+  const sel = document.getElementById("ps_pump_brand");
+  const customEl = document.getElementById("ps_pump_brand_custom");
+  if (sel && customEl) {
+    if (sel.value === "Other") {
+      customEl.classList.remove("hidden");
+      setTimeout(() => customEl.focus(), 30);
+    } else {
+      customEl.classList.add("hidden");
+      customEl.value = "";
+    }
+  }
+  onPumpProfileInput();
+}
+
 function onPumpProfileInput() {
   const activePs = getActivePumpSet();
   if (!activePs) return;
-  activePs.pump_brand = document.getElementById("ps_pump_brand")?.value?.trim() || "VIKING";
+  const selVal = document.getElementById("ps_pump_brand")?.value?.trim() || "";
+  const customEl = document.getElementById("ps_pump_brand_custom");
+  if (selVal === "Other") {
+    activePs.pump_brand_is_other = true;
+    if (customEl) customEl.classList.remove("hidden");
+    activePs.pump_brand = customEl?.value?.trim() || "";
+  } else {
+    activePs.pump_brand_is_other = false;
+    if (customEl) customEl.classList.add("hidden");
+    activePs.pump_brand = selVal || "VIKING";
+  }
   activePs.pump_model = document.getElementById("ps_pump_model")?.value?.trim() || "";
   activePs.serial_no = document.getElementById("ps_serial_no")?.value?.trim() || "";
   activePs.pump_code = document.getElementById("ps_pump_code")?.value?.trim() || "";

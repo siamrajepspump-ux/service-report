@@ -506,14 +506,15 @@
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             <div>
               <label class="block text-[11px] font-semibold text-slate-600 mb-1">Pump Brand (ยี่ห้อปั๊ม)</label>
-              <select id="ps_pump_brand" onchange="onPumpProfileInput()" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-blue-500">
+              <select id="ps_pump_brand" onchange="onPumpProfileBrandChange()" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-blue-500">
                 <option value="">-- เลือกยี่ห้อ --</option>
                 <option value="VIKING">VIKING</option>
                 <option value="GOULDS">GOULDS</option>
                 <option value="ROBUSCHI">ROBUSCHI</option>
                 <option value="SUNDYNE">SUNDYNE</option>
-                <option value="Other">อื่นๆ (ระบุในรุ่น)</option>
+                <option value="Other">อื่นๆ (ระบุยี่ห้อเอง)</option>
               </select>
+              <input type="text" id="ps_pump_brand_custom" oninput="onPumpProfileInput()" placeholder="พิมพ์ชื่อยี่ห้อปั๊ม เช่น EBARA, GRUNDFOS..." class="hidden mt-1.5 w-full px-2.5 py-1.5 border border-blue-400 rounded-lg bg-blue-50/40 focus:bg-white text-xs font-bold text-slate-800 focus:ring-2 focus:ring-blue-500">
             </div>
             <div>
               <label class="block text-[11px] font-semibold text-slate-600 mb-1">Pump Model (รุ่นปั๊ม)</label>
@@ -4611,7 +4612,7 @@
 
 
 
-  <script src="app.js?v=20261222_v54_photo_footer_names"></script>
+  <script src="app.js?v=20261222_v55_pump_brand_other_input"></script>
 
 
 

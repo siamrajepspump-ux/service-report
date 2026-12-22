@@ -3531,6 +3531,19 @@ def manual_gas_sync(ticket_no: str):
 
 if os.path.exists(FRONTEND_DIR):
 
+    @app.get("/")
+    def serve_index_no_cache():
+        index_path = os.path.join(FRONTEND_DIR, "index.html")
+        return FileResponse(
+            index_path,
+            media_type="text/html",
+            headers={
+                "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+                "Pragma": "no-cache",
+                "Expires": "0",
+            },
+        )
+
     app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="static")
 
 

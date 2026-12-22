@@ -6110,10 +6110,14 @@ function parseIsoUtcMs(ts) {
 }
 
 async function loadTicketDraft(ticketNo) {
+  // Cancel any pending auto-save timers so stale form values never overwrite the incoming server draft
+  if (_autoSaveTimer) { clearTimeout(_autoSaveTimer); _autoSaveTimer = null; }
+  if (_autoCloudSyncTimer) { clearTimeout(_autoCloudSyncTimer); _autoCloudSyncTimer = null; }
+
   let serverDraft = null;
   let localDraft = null;
 
-  // 1. Fetch latest server/Google Drive draft FIRST (cross-device source of truth)
+  // 1. Fetch latest server/Google Drive draft FIRST (single source of truth across iOS / Android / PC)
   try {
     const res = await fetch(`/api/reports/load-draft/${encodeURIComponent(ticketNo)}?_t=${Date.now()}`, {
       cache: "no-store"
@@ -6132,31 +6136,20 @@ async function loadTicketDraft(ticketNo) {
     localStorage.removeItem(`siamraj_draft_cleared_${ticketNo}`);
   }
 
-  // 2. Read local storage draft (offline fallback)
-  try {
-    const localStr = localStorage.getItem(`siamraj_draft_${ticketNo}`);
-    if (localStr) {
-      localDraft = stripDraftBloat(JSON.parse(localStr));
+  // 2. Read localStorage ONLY as offline fallback (when server has no draft or is offline)
+  if (!serverDraft) {
+    try {
+      const localStr = localStorage.getItem(`siamraj_draft_${ticketNo}`);
+      if (localStr) {
+        localDraft = stripDraftBloat(JSON.parse(localStr));
+      }
+    } catch (le) {
+      console.warn("LocalStorage read warning:", le);
     }
-  } catch (le) {
-    console.warn("LocalStorage read warning:", le);
   }
 
-  // 3. Accurate UTC comparison: Server/Cloud wins whenever equal or newer (fixes 7-hour UTC bug!)
-  let chosenDraft = null;
-  if (localDraft && serverDraft) {
-    const localTime = parseIsoUtcMs(localDraft._updated_at || localStorage.getItem(`siamraj_draft_time_${ticketNo}`));
-    const serverTime = parseIsoUtcMs(serverDraft._updated_at || serverDraft._submitted_at);
-
-    // Only keep localDraft if it is strictly newer than serverDraft by > 5 seconds (e.g. edited offline on this exact device)
-    if (localTime > serverTime + 5000) {
-      chosenDraft = localDraft;
-    } else {
-      chosenDraft = serverDraft;
-    }
-  } else {
-    chosenDraft = serverDraft || localDraft;
-  }
+  // 3. Server/Cloud ALWAYS wins over stale device localStorage so cross-device updates appear immediately!
+  const chosenDraft = serverDraft || localDraft;
 
   if (chosenDraft) {
     applyDraftData(chosenDraft);
@@ -9660,16 +9653,12 @@ async function submitAndGenerate() {
     hideBusyOverlay();
 
     if (result.ok && result.generated_files) {
-      showToast("บันทึกขึ้น Google Drive ครบทุกใบ และกำลังดาวน์โหลดไฟล์ PDF ลงเครื่อง...");
+      showToast("บันทึกและส่งเอกสารครบทุกใบขึ้น Google Drive เรียบร้อยแล้ว!");
       setTimeout(() => loadReportsList(), 500);
       const mergedUrl = result.generated_files["ALL_MERGED"] || result.generated_files["FM-EPS-23"];
-      const dlUrl = result.download_url || (mergedUrl ? `${mergedUrl}${mergedUrl.includes("?") ? "&" : "?"}download=1` : "");
       const dlName = result.named_filename || `SERVICE_REPORT_${ticketNo}.pdf`;
-      if (dlUrl) {
-        triggerRealPdfDownload(dlUrl, dlName);
-      }
       if (mergedUrl) {
-        openPdfModal(`เอกสารฉบับเต็มขึ้นคลาวด์แล้ว: ${dlName}`, mergedUrl, dlName);
+        openPdfModal(`บันทึกขึ้นคลาวด์แล้ว (ครบทุกใบ): ${dlName}`, mergedUrl, dlName);
       }
     }
   } catch (e) {
@@ -9815,8 +9804,39 @@ function updateCustomerExportCount() {
   if (badge) badge.innerText = `เลือกแล้ว ${total} ใบ`;
 }
 
-async function exportCustomerSelectedPdf(previewMode = false) {
+async function shareOrDownloadPdf(pdfUrl, fileName) {
+  try {
+    const sep = pdfUrl.includes("?") ? "&" : "?";
+    const fetchUrl = encodeURI(pdfUrl) + `${sep}_t=${Date.now()}`;
+    if (navigator.share && navigator.canShare) {
+      const resp = await fetch(fetchUrl);
+      if (resp.ok) {
+        const blob = await resp.blob();
+        const pdfFile = new File([blob], fileName, { type: "application/pdf" });
+        if (navigator.canShare({ files: [pdfFile] })) {
+          await navigator.share({
+            title: fileName,
+            text: `เอกสารรายงานการบริการ ${fileName}`,
+            files: [pdfFile]
+          });
+          showToast("เปิดหน้าต่างแชร์ไฟล์ PDF เรียบร้อยแล้ว");
+          return true;
+        }
+      }
+    }
+  } catch (err) {
+    if (err && err.name === "AbortError") return true;
+    console.warn("Web Share notice:", err);
+  }
+  // Fallback on desktop browsers without native file share: open in PDF modal or download
+  return false;
+}
+
+async function exportCustomerSelectedPdf(mode = "download") {
   if (_busyActive) return;
+
+  const isPreview = (mode === true || mode === "preview");
+  const isShare = (mode === "share");
 
   const includeSrReq = Boolean(document.getElementById("chkExportServiceRequest")?.checked);
   const selectedIds = new Set(Array.from(document.querySelectorAll('input[name="chkExportInst"]:checked')).map(c => c.value));
@@ -9837,8 +9857,10 @@ async function exportCustomerSelectedPdf(previewMode = false) {
   closeCustomerExportModal();
   const countTotal = selectedInstances.length + (includeSrReq ? 1 : 0);
   showBusyOverlay(
-    previewMode ? `กำลังสร้างพรีวิวสำหรับลูกค้า (${countTotal} ใบ)` : `กำลังสร้างไฟล์ PDF ส่งลูกค้า (${countTotal} ใบ)`,
-    "กำลังรวมเฉพาะใบงานที่เลือกเป็นไฟล์ .pdf (ไม่กระทบข้อมูลฉบับเต็มบนคลาวด์)...",
+    isPreview
+      ? `กำลังสร้างพรีวิวสำหรับลูกค้า (${countTotal} ใบ)`
+      : (isShare ? `กำลังเตรียมไฟล์ PDF เพื่อส่ง/แชร์ (${countTotal} ใบ)` : `กำลังสร้างไฟล์ PDF ส่งลูกค้า (${countTotal} ใบ)`),
+    "กำลังรวมเฉพาะใบงานที่เลือก (ไม่กระทบข้อมูลฉบับเต็มบนคลาวด์)...",
     25
   );
 
@@ -9871,8 +9893,14 @@ async function exportCustomerSelectedPdf(previewMode = false) {
       const dlName = result.named_filename || `${ticketNo}.pdf`;
       const previewUrl = result.preview_url || result.generated_files?.CUSTOMER_MERGED;
       const dlUrl = result.download_url || (previewUrl ? `${previewUrl}?download=1` : "");
-      if (previewMode) {
+      if (isPreview) {
         openPdfModal(`พรีวิวส่งลูกค้า (${countTotal} ใบ): ${dlName}`, previewUrl, dlName);
+      } else if (isShare) {
+        const shared = await shareOrDownloadPdf(previewUrl, dlName);
+        if (!shared) {
+          openPdfModal(`เอกสารส่งลูกค้า (${countTotal} ใบ): ${dlName}`, previewUrl, dlName);
+          showToast("เบราว์เซอร์เครื่องนี้ไม่รองรับการแชร์ตรง เปิดหน้าต่างส่งออก/ดาวน์โหลดให้แล้วครับ");
+        }
       } else {
         triggerRealPdfDownload(dlUrl, dlName);
         showToast(`ดาวน์โหลดไฟล์ PDF ส่งลูกค้า "${dlName}" (${countTotal} ใบ) เรียบร้อยแล้ว!`);

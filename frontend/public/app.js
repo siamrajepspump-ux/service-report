@@ -9614,16 +9614,227 @@ async function submitAndGenerate() {
     hideBusyOverlay();
 
     if (result.ok && result.generated_files) {
-      showToast("สร้างเอกสาร ISO และซิงค์ขึ้น Google Drive เรียบร้อยแล้ว!");
+      showToast("บันทึกขึ้น Google Drive ครบทุกใบ และกำลังดาวน์โหลดไฟล์ PDF ลงเครื่อง...");
       setTimeout(() => loadReportsList(), 500);
       const mergedUrl = result.generated_files["ALL_MERGED"] || result.generated_files["FM-EPS-23"];
+      const dlUrl = result.download_url || (mergedUrl ? `${mergedUrl}${mergedUrl.includes("?") ? "&" : "?"}download=1` : "");
+      const dlName = result.named_filename || `SERVICE_REPORT_${ticketNo}.pdf`;
+      if (dlUrl) {
+        triggerRealPdfDownload(dlUrl, dlName);
+      }
       if (mergedUrl) {
-        openPdfModal(`เอกสารส่งมอบงาน ${ticketNo}`, mergedUrl);
+        openPdfModal(`เอกสารฉบับเต็มขึ้นคลาวด์แล้ว: ${dlName}`, mergedUrl, dlName);
       }
     }
   } catch (e) {
     hideBusyOverlay();
     showToast("เกิดข้อผิดพลาดในการออก PDF: " + e.message);
+  }
+}
+
+function triggerRealPdfDownload(downloadUrl, suggestedName) {
+  if (!downloadUrl) return;
+  const sep = downloadUrl.includes("?") ? "&" : "?";
+  const finalUrl = encodeURI(downloadUrl) + `${sep}_t=${Date.now()}`;
+  const a = document.createElement("a");
+  a.href = finalUrl;
+  a.download = suggestedName || "service_report.pdf";
+  a.style.display = "none";
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => {
+    try { document.body.removeChild(a); } catch (_) {}
+  }, 800);
+}
+
+function openCustomerExportModal() {
+  if (!state.packageInstances || state.packageInstances.length === 0) {
+    showToast("ยังไม่มีใบงานในรายงานนี้ กรุณาเลือกเพิ่มใบงานก่อนครับ");
+    if (typeof openAddFormModal === "function") openAddFormModal();
+    return;
+  }
+  saveCurrentActiveInstanceData(true);
+  ensurePumpSetsInitialized();
+
+  const listEl = document.getElementById("customerExportChecklist");
+  const modal = document.getElementById("modalExportCustomerPdf");
+  if (!listEl || !modal) return;
+
+  let html = "";
+
+  // Section 1: Internal / Job-Level documents (default UNCHECKED for customer)
+  const expInst = state.packageInstances.find(i => i.code === "FM-EPS-21");
+  html += `
+    <div class="rounded-xl border border-amber-200 bg-amber-50/40 p-3 space-y-2">
+      <div class="text-[11px] font-bold text-amber-800 uppercase tracking-wider flex items-center justify-between">
+        <span>เอกสารภายในบริษัท (ปกติไม่ส่งลูกค้า)</span>
+        <span class="text-[10px] font-normal text-amber-700">ติ๊กเลือกเพิ่มได้ถ้าต้องการ</span>
+      </div>
+      <label class="flex items-center space-x-2.5 p-2 rounded-lg bg-white border border-slate-200 hover:border-amber-400 cursor-pointer">
+        <input type="checkbox" id="chkExportServiceRequest" data-export-role="internal" onchange="updateCustomerExportCount()" class="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500">
+        <span class="px-1.5 py-0.5 rounded bg-slate-700 text-white font-bold text-[10px]">FM-EPS-28</span>
+        <span class="font-semibold text-slate-800 flex-1">ใบแจ้งขอรับบริการ (Service Request จาก CRM)</span>
+      </label>
+      ${expInst ? `
+        <label class="flex items-center space-x-2.5 p-2 rounded-lg bg-white border border-slate-200 hover:border-amber-400 cursor-pointer">
+          <input type="checkbox" name="chkExportInst" value="${expInst.id}" data-export-role="internal" onchange="updateCustomerExportCount()" class="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500">
+          <span class="px-1.5 py-0.5 rounded bg-amber-600 text-white font-bold text-[10px]">FM-EPS-21</span>
+          <span class="font-semibold text-slate-800 flex-1">Service Expense (ใบสรุปค่าใช้จ่าย)</span>
+        </label>
+      ` : ""}
+    </div>
+  `;
+
+  // Section 2: Pump Sets technical forms & Photo Reports (default CHECKED for customer)
+  state.pumpSets.forEach(ps => {
+    const formsInSet = state.packageInstances.filter(i => !isJobLevelCode(i.code) && i.pumpSetId === ps.id);
+    if (formsInSet.length === 0) return;
+    const color = getPumpSetColor(ps);
+    const titleExtra = ps.pump_model ? ` — ${ps.pump_brand ? ps.pump_brand + ' ' : ''}${ps.pump_model}` : "";
+    const itemsHtml = formsInSet.map(inst => {
+      const def = FORM_DEFS[inst.code] || { shortTitle: inst.code, badgeBg: "bg-slate-600" };
+      const photoNote = (inst.code === "PHOTO_REPORT")
+        ? ` <span class="text-[10px] text-purple-600 font-medium">(${(inst.data?.photos || []).length} รูป)</span>`
+        : "";
+      return `
+        <label class="flex items-center space-x-2.5 p-2 rounded-lg bg-white border border-slate-200 hover:border-emerald-400 cursor-pointer">
+          <input type="checkbox" name="chkExportInst" value="${inst.id}" data-export-role="customer" checked onchange="updateCustomerExportCount()" class="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500">
+          <span class="px-1.5 py-0.5 rounded ${def.badgeBg} text-white font-bold text-[10px]">${inst.code}</span>
+          <span class="font-semibold text-slate-800 flex-1">${def.shortTitle}${photoNote}</span>
+        </label>
+      `;
+    }).join("");
+
+    html += `
+      <div class="rounded-xl border border-slate-200 ${color.cardBorder} bg-slate-50/70 p-3 space-y-2">
+        <div class="flex items-center space-x-2 text-xs font-bold text-slate-800">
+          <span class="w-2.5 h-2.5 rounded-full ${color.dot}"></span>
+          <span>${ps.label}${titleExtra}</span>
+          <span class="text-[10px] font-normal text-slate-500">(${formsInSet.length} ใบงาน)</span>
+        </div>
+        <div class="space-y-1.5">${itemsHtml}</div>
+      </div>
+    `;
+  });
+
+  // Section 3: Customer Satisfaction (optional)
+  const satInst = state.packageInstances.find(i => i.code === "FM-EPS-45");
+  if (satInst) {
+    html += `
+      <div class="rounded-xl border border-rose-200 bg-rose-50/40 p-3 space-y-2">
+        <div class="text-[11px] font-bold text-rose-800 uppercase tracking-wider">แบบประเมินความพึงพอใจ</div>
+        <label class="flex items-center space-x-2.5 p-2 rounded-lg bg-white border border-slate-200 hover:border-rose-400 cursor-pointer">
+          <input type="checkbox" name="chkExportInst" value="${satInst.id}" data-export-role="satisfaction" onchange="updateCustomerExportCount()" class="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500">
+          <span class="px-1.5 py-0.5 rounded bg-rose-600 text-white font-bold text-[10px]">FM-EPS-45</span>
+          <span class="font-semibold text-slate-800 flex-1">แบบประเมินความพึงพอใจ</span>
+        </label>
+      </div>
+    `;
+  }
+
+  listEl.innerHTML = html;
+  updateCustomerExportCount();
+  modal.classList.remove("hidden");
+  initIcons();
+}
+
+function closeCustomerExportModal() {
+  const modal = document.getElementById("modalExportCustomerPdf");
+  if (modal) modal.classList.add("hidden");
+}
+
+function selectCustomerExportPreset(mode) {
+  const srChk = document.getElementById("chkExportServiceRequest");
+  const instChks = document.querySelectorAll('input[name="chkExportInst"]');
+  if (mode === "all") {
+    if (srChk) srChk.checked = true;
+    instChks.forEach(c => { c.checked = true; });
+  } else if (mode === "none") {
+    if (srChk) srChk.checked = false;
+    instChks.forEach(c => { c.checked = false; });
+  } else {
+    if (srChk) srChk.checked = false;
+    instChks.forEach(c => {
+      c.checked = (c.dataset.exportRole === "customer");
+    });
+  }
+  updateCustomerExportCount();
+}
+
+function updateCustomerExportCount() {
+  const srChk = document.getElementById("chkExportServiceRequest");
+  const instChks = Array.from(document.querySelectorAll('input[name="chkExportInst"]:checked'));
+  const total = instChks.length + (srChk && srChk.checked ? 1 : 0);
+  const badge = document.getElementById("customerExportSelectedCount");
+  if (badge) badge.innerText = `เลือกแล้ว ${total} ใบ`;
+}
+
+async function exportCustomerSelectedPdf(previewMode = false) {
+  if (_busyActive) return;
+
+  const includeSrReq = Boolean(document.getElementById("chkExportServiceRequest")?.checked);
+  const selectedIds = new Set(Array.from(document.querySelectorAll('input[name="chkExportInst"]:checked')).map(c => c.value));
+  const selectedInstances = state.packageInstances.filter(i => selectedIds.has(i.id));
+
+  if (!includeSrReq && selectedInstances.length === 0) {
+    alert("กรุณาติ๊กเลือกใบงานอย่างน้อย 1 ใบก่อนส่งออก PDF ครับ");
+    return;
+  }
+
+  const data = stripDraftBloat(collectReportData(true));
+  const ticketNo = data.request_no || document.getElementById("sr_request_no")?.value?.trim() || (state.currentTicket && (state.currentTicket.RequestNo || state.currentTicket.TicketNo));
+  if (!ticketNo || ticketNo === "DRAFT") {
+    alert("กรุณาระบุเลขที่งาน (Ticket No.)");
+    return;
+  }
+
+  closeCustomerExportModal();
+  const countTotal = selectedInstances.length + (includeSrReq ? 1 : 0);
+  showBusyOverlay(
+    previewMode ? `กำลังสร้างพรีวิวสำหรับลูกค้า (${countTotal} ใบ)` : `กำลังสร้างไฟล์ PDF ส่งลูกค้า (${countTotal} ใบ)`,
+    "กำลังรวมเฉพาะใบงานที่เลือกเป็นไฟล์ .pdf (ไม่กระทบข้อมูลฉบับเต็มบนคลาวด์)...",
+    25
+  );
+
+  try {
+    const res = await fetch("/api/reports/submit", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ticket_no: ticketNo,
+        data: data,
+        generate_forms: selectedInstances.map(i => i.code),
+        form_instances: selectedInstances,
+        preview_only: true,
+        custom_export: true,
+        include_service_request: includeSrReq
+      })
+    });
+
+    if (!res.ok) {
+      const errText = await res.text();
+      let errMsg = errText;
+      try { const errJson = JSON.parse(errText); errMsg = errJson.detail || errText; } catch (_) {}
+      throw new Error(errMsg || `Server Error ${res.status}`);
+    }
+    const result = await res.json();
+    updateBusyOverlay("สร้างไฟล์ PDF ส่งลูกค้าเรียบร้อยแล้ว!", 100);
+    hideBusyOverlay();
+
+    if (result.ok) {
+      const dlName = result.named_filename || `${ticketNo}.pdf`;
+      const previewUrl = result.preview_url || result.generated_files?.CUSTOMER_MERGED;
+      const dlUrl = result.download_url || (previewUrl ? `${previewUrl}?download=1` : "");
+      if (previewMode) {
+        openPdfModal(`พรีวิวส่งลูกค้า (${countTotal} ใบ): ${dlName}`, previewUrl, dlName);
+      } else {
+        triggerRealPdfDownload(dlUrl, dlName);
+        showToast(`ดาวน์โหลดไฟล์ PDF ส่งลูกค้า "${dlName}" (${countTotal} ใบ) เรียบร้อยแล้ว!`);
+      }
+    }
+  } catch (e) {
+    hideBusyOverlay();
+    showToast("เกิดข้อผิดพลาดในการส่งออก PDF: " + e.message);
   }
 }
 
@@ -9830,9 +10041,10 @@ function renderPdfLinks(ticketNo, files, drivePdfUrl) {
 
 // =============================================================================
 
-function openPdfModal(title, url) {
+function openPdfModal(title, url, customDownloadFilename = "") {
   const sep = url.includes("?") ? "&" : "?";
   const safeUrl = encodeURI(url) + `${sep}_t=${Date.now()}`;
+  const safeDownloadUrl = encodeURI(url) + `${sep}download=1&_t=${Date.now()}`;
   const titleEl = document.getElementById("pdfModalTitle");
   if (titleEl) titleEl.innerText = title;
 
@@ -9840,13 +10052,13 @@ function openPdfModal(title, url) {
   if (iframe) iframe.src = safeUrl;
 
   const dlBtn = document.getElementById("pdfModalDownloadBtn");
-  if (dlBtn) dlBtn.href = safeUrl;
+  if (dlBtn) dlBtn.href = safeDownloadUrl;
 
   const openTabBtn = document.getElementById("pdfModalOpenTabBtn");
   if (openTabBtn) openTabBtn.href = safeUrl;
 
   const mobileDlBtn = document.getElementById("pdfModalMobileDlBtn");
-  if (mobileDlBtn) mobileDlBtn.href = safeUrl;
+  if (mobileDlBtn) mobileDlBtn.href = safeDownloadUrl;
 
   const mobileTabBtn = document.getElementById("pdfModalMobileTabBtn");
   if (mobileTabBtn) mobileTabBtn.href = safeUrl;
@@ -9856,10 +10068,10 @@ function openPdfModal(title, url) {
   const customer = (window.state && window.state.currentTicket && (window.state.currentTicket.Customer || window.state.currentTicket["Organization Name"])) || document.getElementById("sr_customer")?.value?.trim() || "";
   const cleanCust = String(customer).replace(/[\\/:*?"<>|]/g, '').trim();
 
-  let suggestedName = `DOCUMENT_${ticketNo}.pdf`;
-  if (url && (url.includes("ALL_") || url.includes("FULL_PACKAGE_") || url.includes("SERVICE_REPORT_"))) {
-    suggestedName = cleanCust ? `SERVICE_REPORT_${ticketNo}_${cleanCust}.pdf` : `SERVICE_REPORT_${ticketNo}.pdf`;
-  } else if (url && url.includes("CRM_REQUEST_")) {
+  let suggestedName = customDownloadFilename || `DOCUMENT_${ticketNo}.pdf`;
+  if (!customDownloadFilename && url && (url.includes("ALL_") || url.includes("FULL_PACKAGE_") || url.includes("SERVICE_REPORT_") || url.includes("CUSTOMER_"))) {
+    suggestedName = cleanCust ? `${ticketNo} ${cleanCust}.pdf` : `${ticketNo}.pdf`;
+  } else if (!customDownloadFilename && url && url.includes("CRM_REQUEST_")) {
     suggestedName = `SERVICE_REQUEST_FORM_${ticketNo}.pdf`;
   } else if (url && url.includes("PHOTO_")) {
     suggestedName = `PHOTO_REPORT_${ticketNo}.pdf`;

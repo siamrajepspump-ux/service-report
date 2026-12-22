@@ -1944,6 +1944,10 @@ class SubmitPayload(BaseModel):
 
     preview_only: Optional[bool] = False
 
+    include_service_request: Optional[bool] = True
+
+    custom_export: Optional[bool] = False
+
 
 
 @app.post("/api/reports/submit")
@@ -2605,6 +2609,7 @@ def submit_and_generate(payload: SubmitPayload):
     # Fast path: single-form PDF preview skips CRM_REQUEST generation & full package merge
     is_single_form_preview = bool(
         payload.preview_only
+        and not payload.custom_export
         and payload.form_instances
         and len(payload.form_instances) == 1
         and len(pdf_paths_for_merge) == 1
@@ -2619,13 +2624,16 @@ def submit_and_generate(payload: SubmitPayload):
         }
 
     # 7. Merge All into one complete delivery document (STRICT PUMP-SET PACKAGE ORDER)
-    # Page 1: CRM Service Request (FM-EPS-28)
+    # Page 1: CRM Service Request (FM-EPS-28) — optional when custom_export=True
     # Page 2: Service Expense (FM-EPS-21, EXP_*) if present
     # Middle Pages: Pump Set 1 (SR, CR, INSP, PARTS, PHOTO) -> Pump Set 2 (...) in exact sorted order
     # Last Page: Customer Satisfaction Evaluation (FM-EPS-45, SAT_*)
-    crm_request_path = pdf_engine.get_or_create_service_request_pdf(ticket, data, ticket_out_dir)
-    if crm_request_path and os.path.exists(crm_request_path):
-        generated_files["SERVICE_REQUEST"] = f"/api/download/{ticket}/CRM_REQUEST_{ticket}.pdf"
+    should_include_sr_req = True if not payload.custom_export else bool(payload.include_service_request)
+    crm_request_path = None
+    if should_include_sr_req:
+        crm_request_path = pdf_engine.get_or_create_service_request_pdf(ticket, data, ticket_out_dir)
+        if crm_request_path and os.path.exists(crm_request_path):
+            generated_files["SERVICE_REQUEST"] = f"/api/download/{ticket}/CRM_REQUEST_{ticket}.pdf"
 
     exp_paths = [p for p in pdf_paths_for_merge if os.path.basename(p).startswith("EXP_")]
     sat_paths = [p for p in pdf_paths_for_merge if os.path.basename(p).startswith("SAT_")]
@@ -2659,6 +2667,29 @@ def submit_and_generate(payload: SubmitPayload):
     sales_group, job_detail = _enrich_report_group_and_detail(ticket, data)
     customer = data.get("customer") or data.get("Customer") or data.get("exp_customer") or data.get("sat_customer") or ""
     named_report_pdf = gas_sync.build_report_pdf_filename(ticket, customer, job_detail)
+
+    if payload.custom_export:
+        # Custom Customer-Selected PDF: save to CUSTOMER_{ticket}.pdf without touching Drive or ALL_{ticket}.pdf
+        custom_out_name = f"CUSTOMER_{ticket}.pdf"
+        custom_out_path = os.path.join(ticket_out_dir, custom_out_name)
+        if len(ordered_merge_paths) > 1:
+            pdf_engine.merge_pdf_package(ordered_merge_paths, custom_out_path)
+        elif len(ordered_merge_paths) == 1:
+            import shutil
+            shutil.copyfile(ordered_merge_paths[0], custom_out_path)
+        else:
+            raise HTTPException(status_code=400, detail="กรุณาเลือกใบงานอย่างน้อย 1 ใบก่อนส่งออก PDF")
+
+        generated_files["CUSTOMER_MERGED"] = f"/api/download/{ticket}/{custom_out_name}"
+        return {
+            "ok": True,
+            "ticket_no": ticket,
+            "status": "custom_export",
+            "named_filename": named_report_pdf,
+            "preview_url": f"/api/download/{ticket}/{custom_out_name}",
+            "download_url": f"/api/download/{ticket}/{custom_out_name}?download=1",
+            "generated_files": generated_files
+        }
 
     if len(ordered_merge_paths) > 1:
         merged_path = os.path.join(ticket_out_dir, f"ALL_{ticket}.pdf")
@@ -2712,6 +2743,7 @@ def submit_and_generate(payload: SubmitPayload):
     else:
         print(f"[Preview] Generated preview PDF(s) for {ticket} without modifying submitted state or Google Sheets")
 
+    merged_dl_url = f"/api/download/{ticket}/ALL_{ticket}.pdf?download=1" if "ALL_MERGED" in generated_files else ""
     return {
 
         "ok": True,
@@ -2719,6 +2751,10 @@ def submit_and_generate(payload: SubmitPayload):
         "ticket_no": ticket,
 
         "status": "ready",
+
+        "named_filename": named_report_pdf,
+
+        "download_url": merged_dl_url,
 
         "generated_files": generated_files
 
@@ -2728,7 +2764,7 @@ def submit_and_generate(payload: SubmitPayload):
 
 @app.get("/api/download/{ticket_no}/{filename}")
 
-def download_pdf(ticket_no: str, filename: str):
+def download_pdf(ticket_no: str, filename: str, download: int = 0):
 
     ticket = ticket_no.strip()
 
@@ -2897,7 +2933,7 @@ def download_pdf(ticket_no: str, filename: str):
 
     # Determine safe and user-friendly download filename: "{RequestNo} {Customer} {Detail}.pdf"
     download_filename = filename
-    if (filename.startswith("ALL_") or filename.startswith("FULL_PACKAGE_") or filename.startswith("SERVICE_REPORT_")) and filename.endswith(".pdf"):
+    if (filename.startswith("ALL_") or filename.startswith("FULL_PACKAGE_") or filename.startswith("SERVICE_REPORT_") or filename.startswith("CUSTOMER_")) and filename.endswith(".pdf"):
         s_data: Dict[str, Any] = {}
         for s_file in [f"{ticket}_submitted.json", f"{ticket}_draft.json"]:
             s_path = os.path.join(REPORTS_DIR, s_file)
@@ -2918,7 +2954,8 @@ def download_pdf(ticket_no: str, filename: str):
         "Pragma": "no-cache",
         "Expires": "0"
     }
-    return FileResponse(file_path, media_type=media_type, filename=download_filename, content_disposition_type="inline", headers=no_cache_headers)
+    disp_type = "attachment" if (download == 1 or filename.endswith(".xlsx")) else "inline"
+    return FileResponse(file_path, media_type=media_type, filename=download_filename, content_disposition_type=disp_type, headers=no_cache_headers)
 
 
 

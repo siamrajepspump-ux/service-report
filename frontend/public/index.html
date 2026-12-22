@@ -78,13 +78,23 @@
 
         </button>
 
-        <button id="btnSubmitTop" onclick="submitAndGenerate()" class="bg-yellow-400 hover:bg-yellow-300 active:bg-yellow-500 text-slate-900 px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold flex items-center space-x-1 sm:space-x-1.5 shadow-sm transition cursor-pointer">
+        <button id="btnExportCustomerTop" onclick="openCustomerExportModal()" class="bg-emerald-500 hover:bg-emerald-400 active:bg-emerald-600 text-white px-2 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold flex items-center space-x-1 sm:space-x-1.5 shadow-sm transition cursor-pointer" title="เลือกเฉพาะใบงานที่ต้องการดาวน์โหลดเป็นไฟล์ PDF ส่งให้ลูกค้า">
 
-          <i data-lucide="file-check" class="w-4 h-4 shrink-0"></i>
+          <i data-lucide="download" class="w-4 h-4 shrink-0"></i>
 
-          <span class="sm:hidden">ส่งงาน PDF</span>
+          <span class="sm:hidden">ส่งลูกค้า</span>
 
-          <span class="hidden sm:inline">ส่งงาน & ออก PDF</span>
+          <span class="hidden sm:inline">เลือกส่งลูกค้า PDF</span>
+
+        </button>
+
+        <button id="btnSubmitTop" onclick="submitAndGenerate()" class="bg-yellow-400 hover:bg-yellow-300 active:bg-yellow-500 text-slate-900 px-2 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold flex items-center space-x-1 sm:space-x-1.5 shadow-sm transition cursor-pointer" title="บันทึกและอัปโหลด PDF ครบทุกใบขึ้น Google Drive + ดาวน์โหลดไฟล์ PDF">
+
+          <i data-lucide="cloud-upload" class="w-4 h-4 shrink-0"></i>
+
+          <span class="sm:hidden">ขึ้นคลาวด์</span>
+
+          <span class="hidden sm:inline">ส่งเก็บคลาวด์ (ครบทุกใบ)</span>
 
         </button>
 
@@ -4596,15 +4606,23 @@
 
       <i data-lucide="eye" class="w-4 h-4 text-white mb-0.5 shrink-0"></i>
 
-      <span class="truncate block text-center w-full">พรีวิวใบนี้</span>
+      <span class="truncate block text-center w-full">พรีวิว</span>
+
+    </button>
+
+    <button type="button" onclick="openCustomerExportModal()" class="flex-1 min-w-0 py-1.5 px-0.5 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white rounded-lg text-[10px] font-bold flex flex-col items-center justify-center shadow transition cursor-pointer">
+
+      <i data-lucide="download" class="w-4 h-4 text-white mb-0.5 shrink-0"></i>
+
+      <span class="truncate block text-center w-full">ส่งลูกค้า</span>
 
     </button>
 
     <button type="button" onclick="submitAndGenerate()" class="flex-1 min-w-0 py-1.5 px-0.5 bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-700 active:from-red-800 text-white rounded-lg text-[10px] font-bold flex flex-col items-center justify-center shadow transition cursor-pointer">
 
-      <i data-lucide="file-check" class="w-4 h-4 text-yellow-200 mb-0.5 shrink-0"></i>
+      <i data-lucide="cloud-upload" class="w-4 h-4 text-yellow-200 mb-0.5 shrink-0"></i>
 
-      <span class="truncate block text-center w-full">ส่งงาน PDF</span>
+      <span class="truncate block text-center w-full">ขึ้นคลาวด์</span>
 
     </button>
 
@@ -4612,7 +4630,7 @@
 
 
 
-  <script src="app.js?v=20261222_v56_perf_and_loading_overlay"></script>
+  <script src="app.js?v=20261222_v57_two_mode_pdf_export"></script>
 
 
 
@@ -4775,6 +4793,57 @@
   </div>
 
 
+
+  <!-- ================= MODAL: SELECT FORMS TO EXPORT PDF FOR CUSTOMER ================= -->
+  <div id="modalExportCustomerPdf" class="hidden fixed inset-0 bg-slate-900/65 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-xl w-full border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
+      <div class="px-5 py-4 bg-gradient-to-r from-emerald-700 to-teal-700 text-white flex items-center justify-between">
+        <div class="flex items-center space-x-2.5">
+          <i data-lucide="file-down" class="w-5 h-5 text-emerald-200 shrink-0"></i>
+          <div>
+            <h3 class="font-bold text-sm sm:text-base">เลือกใบงานส่งออกให้ลูกค้า (Export PDF)</h3>
+            <p class="text-[11px] text-emerald-100">ดาวน์โหลดเป็นไฟล์ .pdf เฉพาะใบที่เลือก (ไม่ทับเอกสารฉบับเต็มบนคลาวด์)</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeCustomerExportModal()" class="p-1.5 rounded-lg hover:bg-white/15 text-white cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="px-5 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button type="button" onclick="selectCustomerExportPreset('customer')" class="px-2.5 py-1 bg-emerald-100 hover:bg-emerald-200 text-emerald-800 font-bold rounded-lg transition cursor-pointer">
+            เฉพาะส่งลูกค้า (ตัดภายในออก)
+          </button>
+          <button type="button" onclick="selectCustomerExportPreset('all')" class="px-2.5 py-1 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold rounded-lg transition cursor-pointer">
+            เลือกทั้งหมด
+          </button>
+          <button type="button" onclick="selectCustomerExportPreset('none')" class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-600 border border-slate-300 font-medium rounded-lg transition cursor-pointer">
+            ล้างการเลือก
+          </button>
+        </div>
+        <span id="customerExportSelectedCount" class="text-xs font-bold text-emerald-700">เลือกแล้ว 0 ใบ</span>
+      </div>
+
+      <div id="customerExportChecklist" class="p-4 sm:p-5 overflow-y-auto space-y-3 flex-1 text-xs">
+        <!-- Populated dynamically -->
+      </div>
+
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-end gap-2">
+        <button type="button" onclick="closeCustomerExportModal()" class="w-full sm:w-auto px-4 py-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-xl text-xs font-semibold transition cursor-pointer">
+          ยกเลิก
+        </button>
+        <button type="button" onclick="exportCustomerSelectedPdf(true)" class="w-full sm:w-auto px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold flex items-center justify-center space-x-1.5 transition shadow-xs cursor-pointer">
+          <i data-lucide="eye" class="w-4 h-4"></i>
+          <span>พรีวิวดูก่อน</span>
+        </button>
+        <button type="button" onclick="exportCustomerSelectedPdf(false)" class="w-full sm:w-auto px-4 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-xl text-xs font-bold flex items-center justify-center space-x-1.5 transition shadow-md cursor-pointer">
+          <i data-lucide="download" class="w-4 h-4"></i>
+          <span>ดาวน์โหลดไฟล์ PDF ส่งลูกค้า</span>
+        </button>
+      </div>
+    </div>
+  </div>
 
   <!-- Global Loading / Progress Overlay (Prevents confusion while saving/exporting PDF) -->
   <div id="globalLoadingOverlay" class="hidden fixed inset-0 z-[9999] bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-4">

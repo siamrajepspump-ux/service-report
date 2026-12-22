@@ -554,7 +554,10 @@ function onPumpProfileInput() {
   if (activePs.pump_code) summaryParts.push(`Code: ${activePs.pump_code}`);
   const summaryEl = document.getElementById("pumpProfileSummary");
   if (summaryEl) summaryEl.innerText = summaryParts.length > 0 ? summaryParts.join(" • ") : "ยังไม่ได้ระบุรุ่นปั๊ม";
-  renderPumpSetsBarOnly();
+  if (window._pumpBarRenderTimer) clearTimeout(window._pumpBarRenderTimer);
+  window._pumpBarRenderTimer = setTimeout(() => {
+    renderPumpSetsBarOnly();
+  }, 220);
   if (typeof scheduleAutoSaveDraft === "function") scheduleAutoSaveDraft();
 }
 
@@ -1411,10 +1414,76 @@ function initIcons() {
   if (_iconRaf) cancelAnimationFrame(_iconRaf);
   _iconRaf = requestAnimationFrame(() => {
     try {
-      window.lucide.createIcons();
+      // Skip expensive full-DOM Lucide scan if all icons are already rendered as <svg>
+      if (document.querySelector("i[data-lucide]")) {
+        window.lucide.createIcons();
+      }
     } catch (_) {}
     _iconRaf = null;
   });
+}
+
+// Global Busy / Progress Overlay Controller (clear real-time feedback + double-click guard)
+let _busyTimerInterval = null;
+let _busyStartTs = 0;
+let _busyActive = false;
+
+function showBusyOverlay(title, sub, pct = 20) {
+  _busyActive = true;
+  _busyStartTs = Date.now();
+  const overlay = document.getElementById("globalLoadingOverlay");
+  const titleEl = document.getElementById("loadingOverlayTitle");
+  const subEl = document.getElementById("loadingOverlaySub");
+  const barEl = document.getElementById("loadingOverlayBar");
+  const pctEl = document.getElementById("loadingOverlayPct");
+  const timerEl = document.getElementById("loadingOverlayTimer");
+
+  if (titleEl) titleEl.innerText = title || "กำลังดำเนินการ...";
+  if (subEl) subEl.innerText = sub || "กรุณารอสักครู่ ระบบกำลังประมวลผลข้อมูล";
+  if (barEl) barEl.style.width = `${Math.max(8, Math.min(98, pct))}%`;
+  if (pctEl) pctEl.innerText = `${Math.round(pct)}%`;
+  if (timerEl) timerEl.innerText = "กำลังทำงาน... 0 วินาที (แอปไม่ได้ค้าง)";
+  if (overlay) overlay.classList.remove("hidden");
+
+  if (_busyTimerInterval) clearInterval(_busyTimerInterval);
+  let curPct = pct;
+  _busyTimerInterval = setInterval(() => {
+    const sec = Math.floor((Date.now() - _busyStartTs) / 1000);
+    // Smoothly creep progress bar up to 92% while waiting for server so user sees active motion
+    if (curPct < 92) {
+      curPct = Math.min(92, curPct + (curPct < 60 ? 4 : 1.5));
+      if (barEl) barEl.style.width = `${Math.round(curPct)}%`;
+      if (pctEl) pctEl.innerText = `${Math.round(curPct)}%`;
+    }
+    if (timerEl) {
+      if (sec >= 12) {
+        timerEl.innerText = `กำลังเรนเดอร์รูป/PDF บนเซิร์ฟเวอร์... ${sec} วินาที`;
+      } else {
+        timerEl.innerText = `กำลังทำงาน... ${sec} วินาที (แอปไม่ได้ค้าง)`;
+      }
+    }
+  }, 500);
+}
+
+function updateBusyOverlay(sub, pct) {
+  const subEl = document.getElementById("loadingOverlaySub");
+  const barEl = document.getElementById("loadingOverlayBar");
+  const pctEl = document.getElementById("loadingOverlayPct");
+  if (subEl && sub) subEl.innerText = sub;
+  if (typeof pct === "number") {
+    if (barEl) barEl.style.width = `${Math.max(8, Math.min(100, pct))}%`;
+    if (pctEl) pctEl.innerText = `${Math.round(pct)}%`;
+  }
+}
+
+function hideBusyOverlay() {
+  _busyActive = false;
+  if (_busyTimerInterval) {
+    clearInterval(_busyTimerInterval);
+    _busyTimerInterval = null;
+  }
+  const overlay = document.getElementById("globalLoadingOverlay");
+  if (overlay) overlay.classList.add("hidden");
 }
 
 let _autoSaveTimer = null;
@@ -9302,6 +9371,7 @@ function collectReportData(skipAutoSchedule = true) {
 // =============================================================================
 
 async function previewCurrentActiveForm() {
+  if (_busyActive) return;
 
   const activeInst = state.packageInstances.find(i => i.id === state.activeInstanceId);
 
@@ -9311,58 +9381,38 @@ async function previewCurrentActiveForm() {
     return;
   }
 
-  saveCurrentActiveInstanceData();
-
   const ticketNo = document.getElementById("sr_request_no")?.value.trim() || state.currentTicket?.TicketNo;
 
   if (!ticketNo) {
-
     alert("กรุณาระบุเลขที่ใบงาน (Ticket No.)");
-
     return;
-
   }
-
-
 
   if (activeInst.code === "PHOTO_REPORT") {
-
     await previewPhotoReportPdf();
-
     return;
-
   }
 
-
-
-  showToast(`กำลังสร้างพรีวิว ${activeInst.title || activeInst.code}...`);
-
-
+  showBusyOverlay(
+    `กำลังสร้างพรีวิว ${activeInst.title || activeInst.code}`,
+    "ขั้นตอน 1/2: รวบรวมข้อมูลและส่งไปยังเซิร์ฟเวอร์สร้าง PDF...",
+    25
+  );
 
   try {
-
-    const data = stripDraftBloat(collectReportData());
+    const data = stripDraftBloat(collectReportData(true));
+    updateBusyOverlay("ขั้นตอน 2/2: กำลังเรนเดอร์หน้าเอกสาร PDF...", 55);
 
     const res = await fetch("/api/reports/submit", {
-
       method: "POST",
-
       headers: { "Content-Type": "application/json" },
-
       body: JSON.stringify({
-
         ticket_no: ticketNo,
-
         data: data,
-
         generate_forms: [activeInst.code],
-
         form_instances: [activeInst],
-
         preview_only: true
-
       })
-
     });
 
     if (!res.ok) {
@@ -9372,75 +9422,57 @@ async function previewCurrentActiveForm() {
       throw new Error(errMsg || `Server Error ${res.status}`);
     }
     const result = await res.json();
+    updateBusyOverlay("สร้างพรีวิวเรียบร้อยแล้ว!", 100);
+    hideBusyOverlay();
 
     if (result.ok && result.generated_files) {
-
       const formKey = Object.keys(result.generated_files).find(k => k.startsWith(activeInst.code));
-
       const url = result.generated_files[formKey] || Object.values(result.generated_files)[0];
-
       if (url) {
-
         openPdfModal(`พรีวิว: ${activeInst.title || activeInst.code} - ${ticketNo}`, url);
-
       } else {
-
         showToast("ไม่พบไฟล์พรีวิว");
-
       }
-
     }
-
   } catch (e) {
-
+    hideBusyOverlay();
     showToast("เกิดข้อผิดพลาดในการพรีวิว: " + e.message);
-
   }
-
 }
 
-
-
 async function previewFullPackagePdf() {
+  if (_busyActive) return;
   if (!state.packageInstances || state.packageInstances.length === 0) {
     showToast("กรุณากด '+ เพิ่มใบงาน' หรือเลือกแบบฟอร์มที่ต้องการใช้งานก่อนพรีวิวชุดรายงานครับ");
     if (typeof openAddFormModal === "function") openAddFormModal();
     return;
   }
-  saveCurrentActiveInstanceData();
-  const data = stripDraftBloat(collectReportData());
+
+  const data = stripDraftBloat(collectReportData(true));
   const ticketNo = data.request_no || document.getElementById("sr_request_no")?.value?.trim() || (state.currentTicket && (state.currentTicket.RequestNo || state.currentTicket.TicketNo || state.currentTicket.TicketKey || state.currentTicket.Title));
   if (!ticketNo || ticketNo === "DRAFT") {
     alert("กรุณาระบุเลขที่งาน (Ticket No.)");
     return;
   }
 
-
-
-  showToast("กำลังรวมเอกสารทุกใบงานเป็น Full Package PDF...");
+  const totalForms = state.packageInstances.length;
+  showBusyOverlay(
+    `กำลังสร้างรายงานรวมฉบับเต็ม (${totalForms} ใบงาน)`,
+    "ขั้นตอน 1/2: กำลังสร้าง PDF ทีละใบและรวมเล่มตามลำดับชุดปั๊ม...",
+    22
+  );
 
   try {
-
     const res = await fetch("/api/reports/submit", {
-
       method: "POST",
-
       headers: { "Content-Type": "application/json" },
-
       body: JSON.stringify({
-
         ticket_no: ticketNo,
-
         data: data,
-
         generate_forms: state.packageInstances.map(i => i.code),
-
         form_instances: state.packageInstances,
-
         preview_only: true
-
       })
-
     });
 
     if (!res.ok) {
@@ -9450,41 +9482,39 @@ async function previewFullPackagePdf() {
       throw new Error(errMsg || `Server Error ${res.status}`);
     }
     const result = await res.json();
+    updateBusyOverlay("รวมเล่ม PDF เรียบร้อยแล้ว!", 100);
+    hideBusyOverlay();
 
     if (result.ok && result.generated_files) {
-
       const fullUrl = result.generated_files["ALL_MERGED"] || `/api/download/${ticketNo}/ALL_${ticketNo}.pdf`;
       openPdfModal(`รายงานรวมฉบับเต็ม (Full Package) - ${ticketNo}`, fullUrl);
-
     } else {
-
       showToast("สร้างรายงานรวมไม่สำเร็จ");
-
     }
-
   } catch (e) {
-
+    hideBusyOverlay();
     showToast("เกิดข้อผิดพลาด: " + e.message);
-
   }
-
 }
 
-
-
 async function saveDraft() {
-  saveCurrentActiveInstanceData();
-  const rawData = collectReportData();
+  if (_busyActive) return;
+  const rawData = collectReportData(true);
   const ticketNo = rawData.request_no;
   if (!ticketNo || ticketNo === "DRAFT") {
     alert("กรุณาระบุเลขใบงาน (Ticket No.) ก่อนบันทึก");
     return;
   }
 
-  // Strip photo base64/data_url to guarantee tiny payload and avoid browser memory overload
   const data = stripDraftBloat(rawData);
 
-  // 1. Immediately backup to browser localStorage (Guarantees zero data loss across restarts)
+  showBusyOverlay(
+    `กำลังบันทึกร่างใบงาน ${ticketNo}`,
+    "ขั้นตอน 1/2: บันทึกข้อมูลในเครื่องและส่งซิงค์ขึ้น Google Drive...",
+    35
+  );
+
+  // 1. Immediately backup to browser localStorage
   try {
     localStorage.setItem(`siamraj_draft_${ticketNo}`, JSON.stringify(data));
     localStorage.setItem(`siamraj_draft_time_${ticketNo}`, new Date().toISOString());
@@ -9492,7 +9522,6 @@ async function saveDraft() {
     console.warn("LocalStorage save warning:", le);
   }
 
-  showToast("กำลังบันทึกร่างใบงาน...");
   try {
     const res = await fetch("/api/reports/save-draft", {
       method: "POST",
@@ -9506,96 +9535,72 @@ async function saveDraft() {
       throw new Error(errMsg || `Server Error ${res.status}`);
     }
     const result = await res.json();
+    updateBusyOverlay("บันทึกข้อมูลเรียบร้อยแล้ว!", 100);
+    hideBusyOverlay();
     if (result.ok) {
-      showToast(`บันทึกร่างใบงาน ${ticketNo} เรียบร้อยแล้ว (เซฟทั้งเครื่องและเซิร์ฟเวอร์)`);
-      loadReportsList();
+      showToast(`บันทึกร่างใบงาน ${ticketNo} เรียบร้อยแล้ว (เซฟทั้งเครื่องและคลาวด์)`);
+      setTimeout(() => loadReportsList(), 400);
       showSaveSuccessModal(ticketNo);
     }
   } catch (e) {
-    // If server has an issue, user is still safe because localStorage already saved it!
+    hideBusyOverlay();
     showToast(`บันทึกร่างในเครื่องเรียบร้อยแล้ว (เซิร์ฟเวอร์: ${e.message})`);
     showSaveSuccessModal(ticketNo);
   }
 }
 
 async function savePhotoReportData() {
-
   await saveDraft();
-
 }
-
-
 
 function showSaveSuccessModal(ticketNo) {
-
   const modal = document.getElementById("modalSaveSuccess");
-
   const txt = document.getElementById("saveSuccessTicketText");
-
   if (txt) {
-
     txt.innerText = `ระบบบันทึกข้อมูลทุกใบงานของเลขที่ ${ticketNo} เรียบร้อยแล้ว ท่านสามารถกดดูรายงานรวมฉบับเต็มได้ทันที หรือปิดเพื่อกลับมาแก้ไขต่อได้ตลอดเวลา`;
-
   }
-
   if (modal) modal.classList.remove("hidden");
-
   initIcons();
-
 }
-
-
 
 function closeSaveSuccessModal() {
-
   const modal = document.getElementById("modalSaveSuccess");
-
   if (modal) modal.classList.add("hidden");
-
 }
 
-
-
 async function submitAndGenerate() {
+  if (_busyActive) return;
   if (!state.packageInstances || state.packageInstances.length === 0) {
     showToast("กรุณากด '+ เพิ่มใบงาน' หรือเลือกแบบฟอร์มที่ต้องการใช้งานก่อนส่งงานออกเอกสาร PDF ครับ");
     if (typeof openAddFormModal === "function") openAddFormModal();
     return;
   }
-  saveCurrentActiveInstanceData();
-  const data = stripDraftBloat(collectReportData());
+
+  const data = stripDraftBloat(collectReportData(true));
   const ticketNo = data.request_no || document.getElementById("sr_request_no")?.value?.trim() || (state.currentTicket && (state.currentTicket.RequestNo || state.currentTicket.TicketNo || state.currentTicket.TicketKey || state.currentTicket.Title));
   if (!ticketNo || ticketNo === "DRAFT") {
     alert("กรุณาระบุเลขที่งาน (Ticket No.)");
     return;
   }
 
-
-
-  showToast("กำลังสร้างเอกสาร PDF ตามแบบฟอร์ม ISO ครบทุกใบ...");
+  const totalForms = state.packageInstances.length;
+  showBusyOverlay(
+    `กำลังสร้างและส่งออกเอกสาร ${ticketNo}`,
+    `กำลังสร้าง PDF ครบ ${totalForms} ใบงาน รวมเล่ม และอัปโหลดขึ้น Google Drive...`,
+    20
+  );
 
   try {
-
     const res = await fetch("/api/reports/submit", {
-
       method: "POST",
-
       headers: { "Content-Type": "application/json" },
-
       body: JSON.stringify({
-
         ticket_no: ticketNo,
-
         data: data,
-
         generate_forms: state.packageInstances.map(i => i.code),
-
         form_instances: state.packageInstances,
-
         preview_only: false
-
       })
-
     });
 
     if (!res.ok) {
@@ -9605,29 +9610,21 @@ async function submitAndGenerate() {
       throw new Error(errMsg || `Server Error ${res.status}`);
     }
     const result = await res.json();
+    updateBusyOverlay("สร้างเอกสารและอัปโหลดเรียบร้อยแล้ว!", 100);
+    hideBusyOverlay();
 
     if (result.ok && result.generated_files) {
-
-      showToast("สร้างเอกสาร ISO เรียบร้อยแล้ว!");
-
-      loadReportsList();
-
+      showToast("สร้างเอกสาร ISO และซิงค์ขึ้น Google Drive เรียบร้อยแล้ว!");
+      setTimeout(() => loadReportsList(), 500);
       const mergedUrl = result.generated_files["ALL_MERGED"] || result.generated_files["FM-EPS-23"];
-
       if (mergedUrl) {
-
         openPdfModal(`เอกสารส่งมอบงาน ${ticketNo}`, mergedUrl);
-
       }
-
     }
-
   } catch (e) {
-
+    hideBusyOverlay();
     showToast("เกิดข้อผิดพลาดในการออก PDF: " + e.message);
-
   }
-
 }
 
 
@@ -9986,48 +9983,29 @@ function syncPhotoJobUiFromValue(rawVal) {
 }
 
 async function previewPhotoReportPdf() {
+  if (_busyActive) return;
   const ticketNo = document.getElementById("sr_request_no")?.value.trim() || (state.currentTicket && (state.currentTicket.RequestNo || state.currentTicket.TicketNo)) || document.getElementById("heroRequestInput")?.value.trim() || "DRAFT";
   if (!ticketNo) {
     alert("กรุณาระบุเลขที่ใบงาน (Ticket No.)");
     return;
   }
 
-  saveCurrentActiveInstanceData();
-
-
+  saveCurrentActiveInstanceData(true);
 
   const activeInst = state.packageInstances.find(i => i.id === state.activeInstanceId);
-
   const instData = (activeInst && activeInst.code === "PHOTO_REPORT" && activeInst.data) ? activeInst.data : {
-
     customer: document.getElementById("photo_customer")?.value.trim(),
-
     plant: document.getElementById("photo_plant")?.value.trim(),
-
     job: document.getElementById("photo_job")?.value.trim() || "",
-
     date_dmy: document.getElementById("photo_date")?.value.trim(),
-
     pump_brand: document.getElementById("photo_pump")?.value.trim(),
-
     model: document.getElementById("photo_model")?.value.trim(),
-
     serial_no: document.getElementById("photo_serial")?.value.trim(),
-
     reported_by: document.getElementById("photo_reported_by")?.value.trim() || "",
-
     recommended: document.getElementById("photo_recommended")?.value.trim() || "",
     page_recommendations: (activeInst && activeInst.data && activeInst.data.page_recommendations) ? activeInst.data.page_recommendations : {},
-
     photos: state.activePhotoReportPhotos || []
-
   };
-
-
-
-  showToast("กำลังสร้างเอกสาร Photo Report (PDF)...");
-
-
 
   const activePhotos = (instData.photos && instData.photos.length > 0)
     ? instData.photos
@@ -10036,21 +10014,21 @@ async function previewPhotoReportPdf() {
   const payload = {
     ...instData,
     ticket_no: ticketNo,
+    preview_only: true,
     photos: activePhotos
   };
 
-
+  showBusyOverlay(
+    `กำลังสร้างพรีวิว Photo Report (${activePhotos.length} รูป)`,
+    "กำลังจัดหน้ารูปภาพ 4 รูปต่อหน้าและสร้างเอกสาร PDF...",
+    25
+  );
 
   try {
-
     const res = await fetch(`/api/photos/${ticketNo}/generate`, {
-
       method: "POST",
-
       headers: { "Content-Type": "application/json" },
-
       body: JSON.stringify(payload)
-
     });
 
     if (!res.ok) {
@@ -10060,24 +10038,20 @@ async function previewPhotoReportPdf() {
       throw new Error(errMsg || `Server Error ${res.status}`);
     }
     const result = await res.json();
+    updateBusyOverlay("สร้าง Photo Report เรียบร้อยแล้ว!", 100);
+    hideBusyOverlay();
 
     if (result.ok && result.pdf_url) {
       const label = activeInst?.customLabel ? ` (${activeInst.customLabel})` : "";
       openPdfModal(`Photo Report${label} - ${ticketNo}`, result.pdf_url);
     } else {
-
       showToast("สร้างรายงานไม่สำเร็จ");
-
     }
-
   } catch (e) {
-
+    hideBusyOverlay();
     console.error(e);
-
     showToast("เกิดข้อผิดพลาด: " + e.message);
-
   }
-
 }
 
 

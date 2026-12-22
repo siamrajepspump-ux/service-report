@@ -187,6 +187,7 @@ def sync_to_google_sheet(ticket_no: str, data: Dict[str, Any], pdf_path: Optiona
 
     def _do_sync():
         try:
+            invalidate_reports_cache()
             url = cfg["webapp_url"]
             payload = build_gas_payload(ticket_no, data, pdf_path)
             print(f"[GAS] Syncing ticket {ticket_no} to Google Sheets ({url[:45]}...)")
@@ -357,6 +358,7 @@ def delete_photo_from_drive(ticket_no: str, filename: str, photos_meta: Optional
 
 def clear_draft_in_drive(ticket_no: str, async_mode: bool = True) -> Dict[str, Any]:
     """Trash the saved draft JSON in Google Drive when user explicitly clears all forms."""
+    invalidate_reports_cache()
     payload = {
         "action": "clear_draft",
         "ticket_no": ticket_no.strip()
@@ -407,23 +409,47 @@ def restore_photo_file_from_drive(ticket_no: str, filename: str, target_path: st
     return False
 
 
-def list_reports_from_gas() -> Dict[str, Any]:
-    """Fetch all saved/submitted reports & Google Drive PDF links from Google Sheets via GAS v2.3."""
+_REPORTS_LIST_CACHE: Dict[str, Any] = {"ts": 0.0, "data": None}
+_REPORTS_LIST_LOCK = threading.Lock()
+_REPORTS_CACHE_TTL_SEC = 30.0
+
+
+def invalidate_reports_cache() -> None:
+    with _REPORTS_LIST_LOCK:
+        _REPORTS_LIST_CACHE["ts"] = 0.0
+        _REPORTS_LIST_CACHE["data"] = None
+
+
+def list_reports_from_gas(force: bool = False) -> Dict[str, Any]:
+    """Fetch all saved/submitted reports & Google Drive PDF links from Google Sheets via GAS v2.3 (30s cached)."""
+    import time
     cfg = get_gas_config()
     if not cfg.get("enabled") or not cfg.get("webapp_url"):
         return {"reports": [], "spreadsheet_url": "", "folder_url": ""}
+
+    now = time.time()
+    if not force:
+        with _REPORTS_LIST_LOCK:
+            cached = _REPORTS_LIST_CACHE.get("data")
+            if cached is not None and (now - _REPORTS_LIST_CACHE.get("ts", 0.0)) < _REPORTS_CACHE_TTL_SEC:
+                return cached
+
     try:
         url = cfg["webapp_url"]
         resp = requests.get(f"{url}?action=list_reports", timeout=20, allow_redirects=True)
         if resp.status_code == 200:
             data = resp.json()
             if isinstance(data, dict) and data.get("ok"):
-                return {
+                result = {
                     "reports": data.get("reports", []) if isinstance(data.get("reports"), list) else [],
                     "spreadsheet_url": data.get("spreadsheet_url", ""),
                     "folder_url": data.get("folder_url", ""),
                     "app_root_url": data.get("app_root_url", "")
                 }
+                with _REPORTS_LIST_LOCK:
+                    _REPORTS_LIST_CACHE["ts"] = time.time()
+                    _REPORTS_LIST_CACHE["data"] = result
+                return result
     except Exception as e:
         print(f"[GAS:list_reports] Notice: {e}")
     return {"reports": [], "spreadsheet_url": "", "folder_url": ""}

@@ -2339,15 +2339,12 @@ def submit_and_generate(payload: SubmitPayload):
 
                     pdf_engine.generate_photo_report(inst_data, inst_photos, out_path)
 
-                    try:
-
-                        pdf_engine.generate_photo_report_excel(inst_data, inst_photos, excel_out_path)
-
-                        generated_files[f"PHOTO_REPORT_EXCEL{label_text}"] = f"/api/download/{ticket}/{excel_out_file}"
-
-                    except Exception as ex_err:
-
-                        print(f"Error generating photo excel: {ex_err}")
+                    if not payload.preview_only:
+                        try:
+                            pdf_engine.generate_photo_report_excel(inst_data, inst_photos, excel_out_path)
+                            generated_files[f"PHOTO_REPORT_EXCEL{label_text}"] = f"/api/download/{ticket}/{excel_out_file}"
+                        except Exception as ex_err:
+                            print(f"Error generating photo excel: {ex_err}")
 
 
 
@@ -2605,10 +2602,26 @@ def submit_and_generate(payload: SubmitPayload):
 
 
 
-    # 7. Merge All into one complete delivery document (STRICT ISO PACKAGE ORDER)
+    # Fast path: single-form PDF preview skips CRM_REQUEST generation & full package merge
+    is_single_form_preview = bool(
+        payload.preview_only
+        and payload.form_instances
+        and len(payload.form_instances) == 1
+        and len(pdf_paths_for_merge) == 1
+    )
+    if is_single_form_preview:
+        print(f"[Preview-Fast] Generated single preview PDF for {ticket} ({payload.form_instances[0].get('code')})")
+        return {
+            "ok": True,
+            "ticket_no": ticket,
+            "status": "ready",
+            "generated_files": generated_files
+        }
+
+    # 7. Merge All into one complete delivery document (STRICT PUMP-SET PACKAGE ORDER)
     # Page 1: CRM Service Request (FM-EPS-28)
     # Page 2: Service Expense (FM-EPS-21, EXP_*) if present
-    # Middle Pages: Technical forms (SR, CR, INSP, PARTS, PHOTO)
+    # Middle Pages: Pump Set 1 (SR, CR, INSP, PARTS, PHOTO) -> Pump Set 2 (...) in exact sorted order
     # Last Page: Customer Satisfaction Evaluation (FM-EPS-45, SAT_*)
     crm_request_path = pdf_engine.get_or_create_service_request_pdf(ticket, data, ticket_out_dir)
     if crm_request_path and os.path.exists(crm_request_path):
@@ -2632,17 +2645,15 @@ def submit_and_generate(payload: SubmitPayload):
         except Exception as e:
             print(f"Error auto-generating FM-EPS-45 for package: {e}")
 
-    other_paths = [p for p in pdf_paths_for_merge if p not in exp_paths and p not in sat_paths]
-    photo_paths = [p for p in other_paths if os.path.basename(p).startswith("PHOTO_")]
-    tech_paths = [p for p in other_paths if p not in photo_paths]
+    # Preserve exact Pump-Set order for all pump-level forms (SR, CR, INSP, PARTS, PHOTO grouped per pump!)
+    pump_set_paths = [p for p in pdf_paths_for_merge if p not in exp_paths and p not in sat_paths]
 
     ordered_merge_paths = []
     if crm_request_path and os.path.exists(crm_request_path):
         ordered_merge_paths.append(crm_request_path)
     ordered_merge_paths.extend(exp_paths)
-    ordered_merge_paths.extend(tech_paths)
+    ordered_merge_paths.extend(pump_set_paths)
     ordered_merge_paths.extend(sat_paths)
-    ordered_merge_paths.extend(photo_paths)
 
     # Enrich sales_group (Group A/B/C/D/R/PD) and job_detail from CRM + form data for file naming & Drive folders
     sales_group, job_detail = _enrich_report_group_and_detail(ticket, data)
@@ -2986,11 +2997,12 @@ async def generate_single_photo_report(ticket_no: str, payload: Dict[str, Any] =
         raise HTTPException(status_code=500, detail=f"Error generating photo report: {e}")
 
     excel_ok = False
-    try:
-        pdf_engine.generate_photo_report_excel(payload, photos, excel_out)
-        excel_ok = True
-    except Exception as e:
-        print(f"[PhotoReport] Error generating photo excel: {e}")
+    if not payload.get("preview_only"):
+        try:
+            pdf_engine.generate_photo_report_excel(payload, photos, excel_out)
+            excel_ok = True
+        except Exception as e:
+            print(f"[PhotoReport] Error generating photo excel: {e}")
 
     return {
         "ok": True,

@@ -264,6 +264,14 @@
 
         </div>
 
+        <button type="button" onclick="reloadCurrentTicketFromCloud()" class="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 hover:border-blue-400 rounded-lg font-bold text-xs flex items-center space-x-1.5 transition border border-blue-200 cursor-pointer" title="ดึงข้อมูลล่าสุดจากคลาวด์ (กรณีเพิ่งแก้จากมือถือ/อีกเครื่อง)">
+
+          <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+
+          <span>ดึงข้อมูลล่าสุด</span>
+
+        </button>
+
         <button type="button" onclick="showTicketSelector()" class="px-3 py-1.5 bg-slate-100 hover:bg-red-50 hover:text-red-700 hover:border-red-300 text-slate-700 rounded-lg font-medium text-xs flex items-center space-x-1.5 transition border border-slate-300">
 
           <i data-lucide="arrow-left-right" class="w-3.5 h-3.5"></i>
@@ -4630,7 +4638,7 @@
 
 
 
-  <script src="app.js?v=20261222_v60_live_cloud_sync_and_confirmed_drive_pdf"></script>
+  <script src="app.js?v=20261222_v61_dirty_guard_and_cloud_refresh"></script>
 
 
 

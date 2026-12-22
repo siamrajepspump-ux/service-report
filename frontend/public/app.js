@@ -107,6 +107,10 @@ const state = {
 
   pumpProfileCollapsed: false,
 
+  hasUnsavedEdits: false,
+
+  loadedServerUpdatedAt: "",
+
   packageViewMode: "tab" // "tab" (focused) or "all" (show all forms)
 
 };
@@ -558,11 +562,12 @@ function onPumpProfileInput() {
   window._pumpBarRenderTimer = setTimeout(() => {
     renderPumpSetsBarOnly();
   }, 220);
+  state.hasUnsavedEdits = true;
   if (typeof scheduleAutoSaveDraft === "function") scheduleAutoSaveDraft();
 }
 
 function addPumpSet() {
-  saveCurrentActiveInstanceData();
+  saveCurrentActiveInstanceData(true);
   ensurePumpSetsInitialized();
   let nextNum = Math.max(0, ...state.pumpSets.map(p => p.num || 1)) + 1;
   let newId = `pump_${nextNum}`;
@@ -575,6 +580,7 @@ function addPumpSet() {
   state.activePumpSetId = newPs.id;
   state.pumpProfileCollapsed = false;
   state.activeInstanceId = null;
+  state.hasUnsavedEdits = true;
   renderPackageTabs();
   applyPackageViewMode();
   syncDraftAfterFormChange();
@@ -587,7 +593,7 @@ function addPumpSet() {
 
 function selectPumpSet(pumpSetId) {
   if (!pumpSetId) return;
-  saveCurrentActiveInstanceData();
+  saveCurrentActiveInstanceData(true);
   ensurePumpSetsInitialized();
   const targetPs = state.pumpSets.find(p => p.id === pumpSetId);
   if (!targetPs) return;
@@ -1413,15 +1419,16 @@ document.addEventListener("DOMContentLoaded", () => {
       if (!t || !t.matches || !t.matches("input, textarea, select")) return;
       if (t.type === "file" || IGNORE_AUTOSAVE_IDS.has(t.id)) return;
       if (!state.packageInstances || state.packageInstances.length === 0) return;
+      state.hasUnsavedEdits = true;
       scheduleAutoSaveDraft();
     };
     editorRoot.addEventListener("input", _onAnyFormEdit, true);
     editorRoot.addEventListener("change", _onAnyFormEdit, true);
   }
 
-  // Flush pending draft to server immediately when user switches app / locks phone screen
+  // Flush pending draft to server immediately ONLY when user actually made edits before hiding tab
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden" && _autoCloudSyncTimer && !_busyActive) {
+    if (document.visibilityState === "hidden" && state.hasUnsavedEdits && _autoCloudSyncTimer && !_busyActive) {
       clearTimeout(_autoCloudSyncTimer);
       _autoCloudSyncTimer = null;
       try {
@@ -1429,7 +1436,12 @@ document.addEventListener("DOMContentLoaded", () => {
         const autoTicket = document.getElementById("sr_request_no")?.value?.trim() || state.currentTicket?.TicketNo;
         if (!autoTicket || autoTicket === "DRAFT") return;
         const liveData = stripDraftBloat(collectReportData(true));
-        const bodyStr = JSON.stringify({ ticket_no: autoTicket, data: liveData });
+        const bodyStr = JSON.stringify({
+          ticket_no: autoTicket,
+          data: liveData,
+          is_auto_sync: true,
+          base_updated_at: state.loadedServerUpdatedAt || ""
+        });
         if (navigator.sendBeacon) {
           navigator.sendBeacon("/api/reports/save-draft", new Blob([bodyStr], { type: "application/json" }));
         } else {
@@ -1545,11 +1557,12 @@ function scheduleAutoSaveDraft() {
     } catch (_) {}
   }, 1200);
 
-  // Silent background cloud auto-sync (3.5s after typing pauses) so mobile edits appear on PC automatically!
+  // Silent background cloud auto-sync ONLY if user actually edited a field (never on read-only viewing!)
   if (_autoCloudSyncTimer) clearTimeout(_autoCloudSyncTimer);
+  if (!state.hasUnsavedEdits) return;
   _autoCloudSyncTimer = setTimeout(() => {
     try {
-      if (_busyActive) return;
+      if (_busyActive || !state.hasUnsavedEdits) return;
       if (!state.packageInstances || state.packageInstances.length === 0) return;
       const autoTicket = document.getElementById("sr_request_no")?.value?.trim() || state.currentTicket?.TicketNo;
       if (!autoTicket || autoTicket === "DRAFT") return;
@@ -1557,9 +1570,20 @@ function scheduleAutoSaveDraft() {
       fetch("/api/reports/save-draft", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ticket_no: autoTicket, data: liveData })
+        body: JSON.stringify({
+          ticket_no: autoTicket,
+          data: liveData,
+          is_auto_sync: true,
+          base_updated_at: state.loadedServerUpdatedAt || ""
+        })
       }).then(r => r.ok ? r.json() : null).then(res => {
+        if (res && res.stale) {
+          showToast("⚠️ พบข้อมูลใหม่กว่าบนคลาวด์ (จากอีกอุปกรณ์) กรุณากดปุ่ม 'ดึงข้อมูลล่าสุด' ด้านบนเพื่อซิงค์", "info");
+          return;
+        }
         if (res && res.saved_at) {
+          state.loadedServerUpdatedAt = res.saved_at;
+          state.hasUnsavedEdits = false;
           liveData._updated_at = res.saved_at;
           try {
             localStorage.setItem(`siamraj_draft_${autoTicket}`, JSON.stringify(liveData));
@@ -2298,9 +2322,9 @@ function selectPackageInstance(instId) {
     return;
   }
 
-  // 1. Save data of previous active instance (only when switching between different instances)
+  // 1. Save data of previous active instance in memory ONLY (do NOT trigger cloud auto-save just for switching tabs!)
   if (state.activeInstanceId && state.activeInstanceId !== instId) {
-    saveCurrentActiveInstanceData();
+    saveCurrentActiveInstanceData(true);
   }
 
   // 2. Set active instance
@@ -6194,6 +6218,8 @@ async function loadTicketDraft(ticketNo) {
   if (chosenDraft) {
     applyDraftData(chosenDraft);
     const chosenTs = chosenDraft._updated_at || chosenDraft._submitted_at || new Date().toISOString();
+    state.loadedServerUpdatedAt = chosenTs;
+    state.hasUnsavedEdits = false;
     try {
       localStorage.setItem(`siamraj_draft_${ticketNo}`, JSON.stringify(chosenDraft));
       localStorage.setItem(`siamraj_draft_time_${ticketNo}`, chosenTs);
@@ -6201,7 +6227,37 @@ async function loadTicketDraft(ticketNo) {
     return true;
   }
 
+  state.loadedServerUpdatedAt = "";
+  state.hasUnsavedEdits = false;
   return false;
+}
+
+async function reloadCurrentTicketFromCloud() {
+  const ticketNo = document.getElementById("sr_request_no")?.value?.trim()
+    || state.currentTicket?.TicketNo
+    || "";
+  if (!ticketNo || ticketNo === "DRAFT") {
+    showToast("กรุณาเลือกเลข Request No. ก่อนครับ");
+    return;
+  }
+  if (_autoSaveTimer) { clearTimeout(_autoSaveTimer); _autoSaveTimer = null; }
+  if (_autoCloudSyncTimer) { clearTimeout(_autoCloudSyncTimer); _autoCloudSyncTimer = null; }
+  state.hasUnsavedEdits = false;
+  try {
+    localStorage.removeItem(`siamraj_draft_${ticketNo}`);
+    localStorage.removeItem(`siamraj_draft_time_${ticketNo}`);
+    localStorage.removeItem(`siamraj_draft_cleared_${ticketNo}`);
+  } catch (_) {}
+  showBusyOverlay(`กำลังดึงข้อมูลล่าสุดของ ${ticketNo}`, "กำลังโหลดข้อมูลล่าสุดจากเซิร์ฟเวอร์และ Google Drive...", 40);
+  try {
+    await selectTicket(ticketNo);
+    updateBusyOverlay("อัปเดตข้อมูลล่าสุดเรียบร้อยแล้ว!", 100);
+    hideBusyOverlay();
+    showToast(`ดึงข้อมูลล่าสุดของ ${ticketNo} จากคลาวด์เรียบร้อยแล้ว`);
+  } catch (e) {
+    hideBusyOverlay();
+    showToast("เกิดข้อผิดพลาดในการดึงข้อมูล: " + e.message);
+  }
 }
 
 function applyDraftData(d) {
@@ -9612,6 +9668,8 @@ async function saveDraft() {
     if (result.ok) {
       if (result.saved_at) {
         data._updated_at = result.saved_at;
+        state.loadedServerUpdatedAt = result.saved_at;
+        state.hasUnsavedEdits = false;
         try {
           localStorage.setItem(`siamraj_draft_${ticketNo}`, JSON.stringify(data));
           localStorage.setItem(`siamraj_draft_time_${ticketNo}`, result.saved_at);

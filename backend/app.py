@@ -1682,6 +1682,10 @@ class SaveReportPayload(BaseModel):
 
     data: Dict[str, Any]
 
+    is_auto_sync: Optional[bool] = False
+
+    base_updated_at: Optional[str] = None
+
 
 
 @app.post("/api/reports/save-draft")
@@ -1696,6 +1700,27 @@ def save_draft(payload: SaveReportPayload, response: Response):
         raise HTTPException(status_code=400, detail="Ticket number required")
 
     file_path = os.path.join(REPORTS_DIR, f"{ticket}_draft.json")
+
+    # Optimistic concurrency guard: background auto-sync from an older tab must NEVER overwrite newer cloud/mobile edits!
+    if payload.is_auto_sync:
+        client_base = _normalize_iso_utc(payload.base_updated_at or "")
+        for check_p in (file_path, os.path.join(REPORTS_DIR, f"{ticket}_submitted.json")):
+            if os.path.exists(check_p):
+                try:
+                    with open(check_p, "r", encoding="utf-8") as cf:
+                        existing_d = json.load(cf)
+                    srv_ts = _normalize_iso_utc(existing_d.get("_updated_at") or existing_d.get("_submitted_at") or "")
+                    if srv_ts and (not client_base or srv_ts > client_base):
+                        print(f"[SaveDraft] Blocked stale auto-sync for {ticket}: client={client_base} < server={srv_ts}")
+                        return {
+                            "ok": False,
+                            "stale": True,
+                            "ticket_no": ticket,
+                            "server_updated_at": srv_ts,
+                            "detail": "Server has newer version from another device"
+                        }
+                except Exception:
+                    pass
 
     payload_data = payload.data
 

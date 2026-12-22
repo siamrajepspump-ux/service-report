@@ -3027,7 +3027,7 @@ async def update_photo_meta(ticket_no: str, payload: Dict[str, Any] = Body(...))
             "customer": payload.get("customer") or "",
             "job_detail": payload.get("job_detail") or "",
         }
-        _, p_det = _enrich_report_group_and_detail(ticket, p_ctx)
+        p_grp, p_det = _enrich_report_group_and_detail(ticket, p_ctx)
         gas_sync.sync_photo_meta_to_drive(
             ticket,
             photos_meta=updated_photos,
@@ -3035,6 +3035,7 @@ async def update_photo_meta(ticket_no: str, payload: Dict[str, Any] = Body(...))
             recommended=payload.get("recommended"),
             customer=p_ctx.get("customer") or "",
             job_detail=p_det or p_ctx.get("job_detail") or "",
+            sales_group=p_grp,
             async_mode=True
         )
     except Exception as ge:
@@ -3231,10 +3232,10 @@ async def upload_photo(
 
         json.dump(photos_meta, f, ensure_ascii=False, indent=2)
 
-    # Permanent cloud backup to Google Drive (named "{RequestNo} {Customer} {Detail}")
+    # Permanent cloud backup to Google Drive (02_Photos/{Group}/{RequestNo} {Customer} {Detail})
     try:
         p_ctx: Dict[str, Any] = {}
-        _, p_det = _enrich_report_group_and_detail(ticket, p_ctx)
+        p_grp, p_det = _enrich_report_group_and_detail(ticket, p_ctx)
         gas_sync.upload_photo_to_drive(
             ticket,
             saved_filename,
@@ -3242,6 +3243,7 @@ async def upload_photo(
             photos_meta=photos_meta,
             customer=p_ctx.get("customer") or "",
             job_detail=p_det or p_ctx.get("job_detail") or "",
+            sales_group=p_grp,
             async_mode=True
         )
     except Exception as ge:

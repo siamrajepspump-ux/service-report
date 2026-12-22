@@ -1,7 +1,7 @@
 /**
  * =============================================================================
  * SIAMRAJ SERVICE REPORT — Google Apps Script (Backend Database & Google Drive)
- * Version: 2.3.0
+ * Version: 2.3.1
  * =============================================================================
  *
  * โครงสร้างโฟลเดอร์ใน Google Drive (รวมเป็นระเบียบใต้โฟลเดอร์หลักเดียว):
@@ -9,8 +9,8 @@
  *    ├── 📊 Siamraj Service Report Database       (Google Sheet แยกแท็บ Group A, B, C, D, R, PD)
  *    ├── 📁 01_Reports_PDF/                       (PDF ส่งลูกค้า แยกโฟลเดอร์ Group A..PD / Other)
  *    │    └── Group A / ... / "{RequestNo} {ชื่อบริษัท} {Detail}.pdf"
- *    ├── 📁 02_Photos/                            (รูป Photo Report แยกโฟลเดอร์ตามใบงาน)
- *    │    └── "{RequestNo} {ชื่อบริษัท} {Detail}/"
+ *    ├── 📁 02_Photos/                            (รูป Photo Report แยกโฟลเดอร์ Group A..PD / Other)
+ *    │    └── Group A / ... / "{RequestNo} {ชื่อบริษัท} {Detail}/"
  *    └── 📁 03_System_Data/                       (ไฟล์ร่างงาน JSON Backup ของระบบ)
  *
  * ฟีเจอร์ใหม่ v2.3.0:
@@ -186,7 +186,8 @@ function reorganizeDriveStructure() {
     data_folder_url: dataRoot.getUrl(),
     merged_legacy_folders: [],
     moved_spreadsheet: false,
-    renamed_photo_folders: 0
+    renamed_photo_folders: 0,
+    moved_photo_folders_to_groups: 0
   };
 
   // Consolidate any duplicate legacy folders left in My Drive root
@@ -228,40 +229,65 @@ function reorganizeDriveStructure() {
     summary.spreadsheet_url = ss.getUrl();
   } catch (se) {}
 
-  // Ensure all 6 Group sheets & Group subfolders exist inside 01_Reports_PDF
+  // Ensure all 6 Group sheets & Group subfolders exist inside BOTH 01_Reports_PDF and 02_Photos
   ensureAllGroupStructures();
 
-  // Also upgrade existing photo folder names using Sheet/Draft metadata if they are currently just "{RequestNo}"
+  // Upgrade & organize existing photo folders into 02_Photos/{Group}/{RequestNo} {Customer} {Detail}
   try {
     const ss = getSpreadsheet();
     const sheet = setupSheet(SHEET_NAME);
     const metaByReq = {};
     const lastRow = sheet.getLastRow();
+    const lastCol = Math.max(14, Math.min(15, sheet.getLastColumn()));
     if (lastRow > 1) {
-      const rows = sheet.getRange(2, 3, lastRow - 1, 2).getValues();
+      const rows = sheet.getRange(2, 1, lastRow - 1, lastCol).getValues();
       for (let r = 0; r < rows.length; r++) {
-        const req = String(rows[r][0] || '').trim();
-        const cust = String(rows[r][1] || '').trim();
-        if (req) metaByReq[req] = { customer: cust, job_detail: '' };
+        const req = String(rows[r][2] || '').trim();
+        const cust = String(rows[r][3] || '').trim();
+        const grp = (rows[r].length >= 15) ? String(rows[r][14] || '').trim() : '';
+        if (req) metaByReq[req] = { customer: cust, job_detail: '', group: grp };
       }
     }
-    // Enrich job_detail from 03_System_Data JSON drafts
+
     const pSubs = photosRoot.getFolders();
+    const loosePhotoFolders = [];
     while (pSubs.hasNext()) {
       const pf = pSubs.next();
+      const fname = pf.getName().trim();
+      if (ALL_GROUP_FOLDERS.indexOf(fname) === -1) {
+        loosePhotoFolders.push(pf);
+      }
+    }
+
+    for (let k = 0; k < loosePhotoFolders.length; k++) {
+      const pf = loosePhotoFolders[k];
       const curName = pf.getName().trim();
+      const reqMatch = curName.match(/^([A-Za-z0-9\-_]+)/);
+      const reqNo = reqMatch ? reqMatch[1] : curName;
+
+      let cust = (metaByReq[reqNo] && metaByReq[reqNo].customer) ? metaByReq[reqNo].customer : '';
+      let det = '';
+      let rawGrp = (metaByReq[reqNo] && metaByReq[reqNo].group) ? metaByReq[reqNo].group : '';
+
+      const draftStr = readTextFile(dataRoot, `${reqNo}_data.json`);
+      if (draftStr) {
+        try {
+          const dj = JSON.parse(draftStr);
+          cust = dj.customer || dj.Customer || cust;
+          det = dj.job_detail || dj.Detail || dj.ProblemDetail || '';
+          rawGrp = dj.sales_group || dj.exp_group || dj.group || rawGrp;
+        } catch (je) {}
+      }
+
+      const normGrp = normalizeGroupName(rawGrp);
+      const targetGrpFolder = getOrCreateFolder(normGrp, photosRoot);
+      try {
+        pf.moveTo(targetGrpFolder);
+        summary.moved_photo_folders_to_groups++;
+      } catch (me) {}
+
       if (/^[A-Za-z0-9\-_]+$/.test(curName)) {
-        let cust = (metaByReq[curName] && metaByReq[curName].customer) ? metaByReq[curName].customer : '';
-        let det = '';
-        const draftStr = readTextFile(dataRoot, `${curName}_data.json`);
-        if (draftStr) {
-          try {
-            const dj = JSON.parse(draftStr);
-            cust = dj.customer || dj.Customer || cust;
-            det = dj.job_detail || dj.Detail || dj.ProblemDetail || '';
-          } catch (je) {}
-        }
-        const newName = buildDisplayName(curName, cust, det);
+        const newName = buildDisplayName(reqNo, cust, det);
         if (newName && newName !== curName) {
           try {
             pf.setName(newName);
@@ -399,34 +425,32 @@ function ensureAllGroupStructures() {
   const ss = getSpreadsheet();
   setupSheet(SHEET_NAME);
   const rootPdfFolder = getPdfRootFolder();
+  const rootPhotosFolder = getPhotosRootFolder();
   const groupFolderUrls = {};
+  const photoGroupFolderUrls = {};
   for (let i = 0; i < VALID_GROUPS.length; i++) {
     const gName = VALID_GROUPS[i];
     setupSheet(gName);
     const gf = getOrCreateFolder(gName, rootPdfFolder);
     groupFolderUrls[gName] = gf.getUrl();
+    const pgf = getOrCreateFolder(gName, rootPhotosFolder);
+    photoGroupFolderUrls[gName] = pgf.getUrl();
   }
   return {
     app_root_url: getAppRootFolder().getUrl(),
     spreadsheet_url: ss.getUrl(),
     folder_url: rootPdfFolder.getUrl(),
-    photos_folder_url: getPhotosRootFolder().getUrl(),
-    group_folders: groupFolderUrls
+    photos_folder_url: rootPhotosFolder.getUrl(),
+    group_folders: groupFolderUrls,
+    photo_group_folders: photoGroupFolderUrls
   };
 }
 
-function findTicketPhotoFolder(ticketNo) {
-  const cleanTicket = String(ticketNo || '').trim();
-  if (!cleanTicket) return null;
-  const root = getPhotosRootFolder();
-
-  // 1. Exact match (legacy folder named just "{RequestNo}")
-  const exact = root.getFoldersByName(cleanTicket);
+function _findPhotoFolderInScope(scopeFolder, cleanTicket) {
+  const exact = scopeFolder.getFoldersByName(cleanTicket);
   if (exact.hasNext()) return exact.next();
-
-  // 2. Prefix match ("{RequestNo} ...") for folders named "{RequestNo} {Customer} {Detail}"
   const prefix = cleanTicket + ' ';
-  const all = root.getFolders();
+  const all = scopeFolder.getFolders();
   while (all.hasNext()) {
     const f = all.next();
     if (f.getName().indexOf(prefix) === 0) {
@@ -436,26 +460,68 @@ function findTicketPhotoFolder(ticketNo) {
   return null;
 }
 
-function getTicketPhotoFolder(ticketNo, customer, jobDetail, createIfMissing) {
+function findTicketPhotoFolderWithParent(ticketNo) {
+  const cleanTicket = String(ticketNo || '').trim();
+  if (!cleanTicket) return null;
+  const root = getPhotosRootFolder();
+
+  // 1. Search inside every Group subfolder under 02_Photos/ (Group A..PD, Other)
+  const subIt = root.getFolders();
+  const groupSubfolders = [];
+  while (subIt.hasNext()) {
+    const sf = subIt.next();
+    const sname = sf.getName();
+    if (ALL_GROUP_FOLDERS.indexOf(sname) !== -1) {
+      groupSubfolders.push(sf);
+    } else if (sname === cleanTicket || sname.indexOf(cleanTicket + ' ') === 0) {
+      // Legacy folder sitting directly under 02_Photos/
+      return { folder: sf, parent: root };
+    }
+  }
+
+  for (let i = 0; i < groupSubfolders.length; i++) {
+    const found = _findPhotoFolderInScope(groupSubfolders[i], cleanTicket);
+    if (found) {
+      return { folder: found, parent: groupSubfolders[i] };
+    }
+  }
+  return null;
+}
+
+function findTicketPhotoFolder(ticketNo) {
+  const res = findTicketPhotoFolderWithParent(ticketNo);
+  return res ? res.folder : null;
+}
+
+function getTicketPhotoFolder(ticketNo, customer, jobDetail, createIfMissing, groupName) {
   const cleanTicket = String(ticketNo || '').trim();
   const shouldCreate = (createIfMissing !== false);
   const root = getPhotosRootFolder();
-  const existing = findTicketPhotoFolder(cleanTicket);
+  const foundObj = findTicketPhotoFolderWithParent(cleanTicket);
 
   const hasMeta = Boolean(sanitizeFilePart(customer || '') || sanitizeFilePart(jobDetail || ''));
   const targetName = hasMeta ? buildDisplayName(cleanTicket, customer, jobDetail) : cleanTicket;
+  const hasGroup = Boolean(groupName && String(groupName).trim() !== '');
+  const normGroup = hasGroup ? normalizeGroupName(groupName) : '';
+  const targetParent = hasGroup ? getOrCreateFolder(normGroup, root) : getOrCreateFolder('Other', root);
 
-  if (existing) {
+  if (foundObj && foundObj.folder) {
+    const existing = foundObj.folder;
     if (hasMeta && targetName && existing.getName() !== targetName) {
       try {
         existing.setName(targetName);
       } catch (e) {}
     }
+    if (hasGroup && foundObj.parent.getId() !== targetParent.getId()) {
+      try {
+        existing.moveTo(targetParent);
+      } catch (me) {}
+    }
     return existing;
   }
 
   if (!shouldCreate) return null;
-  return root.createFolder(targetName || cleanTicket);
+  return targetParent.createFolder(targetName || cleanTicket);
 }
 
 function isMatchingRequestPdf(fileName, requestNo) {
@@ -515,13 +581,26 @@ function renameExistingPdfAndPhotoFolder(requestNo, customer, jobDetail, groupNa
       } catch (e) {}
     }
 
-    // 2. Rename existing Photo folder (if it exists)
-    const pFolder = findTicketPhotoFolder(cleanTicket);
-    if (pFolder && pFolder.getName() !== displayName) {
-      try {
-        pFolder.setName(displayName);
-        photoFolderRenamed = true;
-      } catch (e) {}
+    // 2. Rename & move existing Photo folder into its Group subfolder (02_Photos/{Group}/)
+    const pFound = findTicketPhotoFolderWithParent(cleanTicket);
+    if (pFound && pFound.folder) {
+      const pFolder = pFound.folder;
+      if (pFolder.getName() !== displayName) {
+        try {
+          pFolder.setName(displayName);
+          photoFolderRenamed = true;
+        } catch (e) {}
+      }
+      if (groupName) {
+        const photosRoot = getPhotosRootFolder();
+        const targetPhotoGrp = getOrCreateFolder(normalizeGroupName(groupName), photosRoot);
+        if (pFound.parent.getId() !== targetPhotoGrp.getId()) {
+          try {
+            pFolder.moveTo(targetPhotoGrp);
+            photoFolderRenamed = true;
+          } catch (me) {}
+        }
+      }
     }
   }
 
@@ -589,10 +668,11 @@ function doPost(e) {
     }
 
     // -------------------------------------------------------------------------
-    // ACTION: upload_photo (Permanent cloud backup in 02_Photos/{Req} {Customer} {Detail})
+    // ACTION: upload_photo (Permanent cloud backup in 02_Photos/{Group}/{Req} {Customer} {Detail})
     // -------------------------------------------------------------------------
     if (action === 'upload_photo') {
-      const folder = getTicketPhotoFolder(requestNo, data.customer || '', data.job_detail || '', true);
+      const photoGroup = data.sales_group || data.group || '';
+      const folder = getTicketPhotoFolder(requestNo, data.customer || '', data.job_detail || '', true, photoGroup);
       const filename = String(data.filename || '').trim();
       const b64 = String(data.image_base64 || '').trim();
       if (!filename || !b64) {
@@ -617,6 +697,7 @@ function doPost(e) {
         ok: true,
         action: 'upload_photo',
         ticket_no: requestNo,
+        group: photoGroup ? normalizeGroupName(photoGroup) : 'Other',
         folder_name: folder.getName(),
         folder_url: folder.getUrl(),
         filename: filename,
@@ -626,10 +707,11 @@ function doPost(e) {
     }
 
     // -------------------------------------------------------------------------
-    // ACTION: save_photo_meta (Sync captions, order, covers, recommended & folder name)
+    // ACTION: save_photo_meta (Sync captions, order, covers, recommended & folder name/group)
     // -------------------------------------------------------------------------
     if (action === 'save_photo_meta') {
-      const folder = getTicketPhotoFolder(requestNo, data.customer || '', data.job_detail || '', true);
+      const photoGroup = data.sales_group || data.group || '';
+      const folder = getTicketPhotoFolder(requestNo, data.customer || '', data.job_detail || '', true, photoGroup);
       if (data.photos_meta !== undefined && data.photos_meta !== null) {
         writeTextFile(folder, 'photos.json', JSON.stringify(data.photos_meta, null, 2), 'application/json');
       }
@@ -717,13 +799,23 @@ function doPost(e) {
         file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
         drivePdfUrl = file.getUrl();
 
-        // Also keep the Photo folder name synced with the latest Customer + Detail of work
-        const pFolder = findTicketPhotoFolder(requestNo);
-        if (pFolder && displayName && pFolder.getName() !== displayName) {
-          try {
-            pFolder.setName(displayName);
-            renameInfo.photoFolderRenamed = true;
-          } catch (pe) {}
+        // Also keep the Photo folder name & Group folder synced with the latest Customer + Detail + Group
+        const pFound = findTicketPhotoFolderWithParent(requestNo);
+        if (pFound && pFound.folder) {
+          const pFolder = pFound.folder;
+          if (displayName && pFolder.getName() !== displayName) {
+            try {
+              pFolder.setName(displayName);
+              renameInfo.photoFolderRenamed = true;
+            } catch (pe) {}
+          }
+          const targetPhotoGrp = getOrCreateFolder(groupName, getPhotosRootFolder());
+          if (pFound.parent.getId() !== targetPhotoGrp.getId()) {
+            try {
+              pFolder.moveTo(targetPhotoGrp);
+              renameInfo.photoFolderRenamed = true;
+            } catch (me) {}
+          }
         }
       } catch (errUpload) {
         drivePdfUrl = 'Upload notice: ' + errUpload.toString();
@@ -973,13 +1065,13 @@ function doGet(e) {
     const count = Math.max(0, sheet.getLastRow() - 1);
     return jsonOut({
       ok: true,
-      version: '2.3.0',
+      version: '2.3.1',
       service: 'Siamraj Service Report GAS Database API',
       status: 'online',
       groups: VALID_GROUPS,
       features: [
         'unified_app_root', 'reorganize_drive', 'auto_rename_on_detail_update',
-        'batch_rename_from_crm', 'named_photo_folders', 'init_groups',
+        'batch_rename_from_crm', 'named_photo_folders', 'photo_group_folders', 'init_groups',
         'group_folders', 'group_sheets', 'list_reports', 'get_draft',
         'upload_photo', 'get_photos', 'get_photo_data', 'save_photo_meta',
         'delete_photo', 'clear_draft'

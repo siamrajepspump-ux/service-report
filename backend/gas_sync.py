@@ -273,6 +273,7 @@ def upload_photo_to_drive(
     photos_meta: Optional[list] = None,
     customer: str = "",
     job_detail: str = "",
+    sales_group: str = "",
     async_mode: bool = True,
 ) -> Dict[str, Any]:
     """Backup an uploaded Photo Report JPEG to Google Drive so it survives Render restarts & works cross-device."""
@@ -296,6 +297,7 @@ def upload_photo_to_drive(
         "ticket_no": ticket_no.strip(),
         "customer": sanitize_filename_part(customer, max_len=80),
         "job_detail": sanitize_filename_part(job_detail, max_len=70),
+        "sales_group": normalize_sales_group(sales_group) if sales_group else "",
         "filename": filename,
         "image_base64": b64,
         "photos_meta": clean_meta
@@ -310,6 +312,7 @@ def sync_photo_meta_to_drive(
     recommended: Optional[str] = None,
     customer: str = "",
     job_detail: str = "",
+    sales_group: str = "",
     async_mode: bool = True,
 ) -> Dict[str, Any]:
     """Sync Photo Report captions, order, covers, and recommendations to Google Drive."""
@@ -324,6 +327,7 @@ def sync_photo_meta_to_drive(
         "ticket_no": ticket_no.strip(),
         "customer": sanitize_filename_part(customer, max_len=80),
         "job_detail": sanitize_filename_part(job_detail, max_len=70),
+        "sales_group": normalize_sales_group(sales_group) if sales_group else "",
     }
     if clean_meta is not None:
         payload["photos_meta"] = clean_meta

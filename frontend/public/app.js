@@ -1487,6 +1487,7 @@ function hideBusyOverlay() {
 }
 
 let _autoSaveTimer = null;
+let _autoCloudSyncTimer = null;
 function scheduleAutoSaveDraft() {
   if (_autoSaveTimer) clearTimeout(_autoSaveTimer);
   _autoSaveTimer = setTimeout(() => {
@@ -1494,14 +1495,40 @@ function scheduleAutoSaveDraft() {
       const autoTicket = document.getElementById("sr_request_no")?.value?.trim() || state.currentTicket?.TicketNo;
       if (autoTicket && autoTicket !== "DRAFT") {
         if (typeof collectReportData === "function" && typeof stripDraftBloat === "function") {
-          // Pass true so collectReportData flushes data without rescheduling the auto-save timer!
+          const nowIso = new Date().toISOString();
           const liveData = stripDraftBloat(collectReportData(true));
+          liveData._updated_at = nowIso;
           localStorage.setItem(`siamraj_draft_${autoTicket}`, JSON.stringify(liveData));
-          localStorage.setItem(`siamraj_draft_time_${autoTicket}`, new Date().toISOString());
+          localStorage.setItem(`siamraj_draft_time_${autoTicket}`, nowIso);
         }
       }
     } catch (_) {}
-  }, 1500);
+  }, 1200);
+
+  // Silent background cloud auto-sync (3.5s after typing pauses) so mobile edits appear on PC automatically!
+  if (_autoCloudSyncTimer) clearTimeout(_autoCloudSyncTimer);
+  _autoCloudSyncTimer = setTimeout(() => {
+    try {
+      if (_busyActive) return;
+      if (!state.packageInstances || state.packageInstances.length === 0) return;
+      const autoTicket = document.getElementById("sr_request_no")?.value?.trim() || state.currentTicket?.TicketNo;
+      if (!autoTicket || autoTicket === "DRAFT") return;
+      const liveData = stripDraftBloat(collectReportData(true));
+      fetch("/api/reports/save-draft", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ticket_no: autoTicket, data: liveData })
+      }).then(r => r.ok ? r.json() : null).then(res => {
+        if (res && res.saved_at) {
+          liveData._updated_at = res.saved_at;
+          try {
+            localStorage.setItem(`siamraj_draft_${autoTicket}`, JSON.stringify(liveData));
+            localStorage.setItem(`siamraj_draft_time_${autoTicket}`, res.saved_at);
+          } catch (_) {}
+        }
+      }).catch(() => {});
+    } catch (_) {}
+  }, 3500);
 }
 
 
@@ -6070,26 +6097,23 @@ async function selectTicket(ticketNo) {
 
 
 
-async function loadTicketDraft(ticketNo) {
-  // If user explicitly cleared this ticket on this device, don't resurrect old server draft
-  if (localStorage.getItem(`siamraj_draft_cleared_${ticketNo}`) === "true") {
-    return false;
+function parseIsoUtcMs(ts) {
+  if (!ts) return 0;
+  let s = String(ts).trim();
+  if (!s) return 0;
+  // Treat naive ISO strings from Python/Render (without Z or +/-offset) as UTC!
+  if (s.includes("T") && !s.endsWith("Z") && !/[+-]\d{2}:?\d{2}$/.test(s)) {
+    s += "Z";
   }
+  const ms = new Date(s).getTime();
+  return Number.isFinite(ms) ? ms : 0;
+}
 
+async function loadTicketDraft(ticketNo) {
   let serverDraft = null;
   let localDraft = null;
 
-  // 1. Read local storage draft
-  try {
-    const localStr = localStorage.getItem(`siamraj_draft_${ticketNo}`);
-    if (localStr) {
-      localDraft = stripDraftBloat(JSON.parse(localStr));
-    }
-  } catch (le) {
-    console.warn("LocalStorage read warning:", le);
-  }
-
-  // 2. Fetch server draft
+  // 1. Fetch latest server/Google Drive draft FIRST (cross-device source of truth)
   try {
     const res = await fetch(`/api/reports/load-draft/${encodeURIComponent(ticketNo)}?_t=${Date.now()}`, {
       cache: "no-store"
@@ -6102,16 +6126,30 @@ async function loadTicketDraft(ticketNo) {
     console.warn("Server draft load notice:", e);
   }
 
-  // 3. Intelligent merge / preference
+  // If user cleared this ticket on this device and server has nothing, honor cleared state
+  if (localStorage.getItem(`siamraj_draft_cleared_${ticketNo}`) === "true") {
+    if (!serverDraft) return false;
+    localStorage.removeItem(`siamraj_draft_cleared_${ticketNo}`);
+  }
+
+  // 2. Read local storage draft (offline fallback)
+  try {
+    const localStr = localStorage.getItem(`siamraj_draft_${ticketNo}`);
+    if (localStr) {
+      localDraft = stripDraftBloat(JSON.parse(localStr));
+    }
+  } catch (le) {
+    console.warn("LocalStorage read warning:", le);
+  }
+
+  // 3. Accurate UTC comparison: Server/Cloud wins whenever equal or newer (fixes 7-hour UTC bug!)
   let chosenDraft = null;
   if (localDraft && serverDraft) {
-    const localTime = new Date(localDraft._updated_at || localStorage.getItem(`siamraj_draft_time_${ticketNo}`) || 0).getTime();
-    const serverTime = new Date(serverDraft._updated_at || 0).getTime();
+    const localTime = parseIsoUtcMs(localDraft._updated_at || localStorage.getItem(`siamraj_draft_time_${ticketNo}`));
+    const serverTime = parseIsoUtcMs(serverDraft._updated_at || serverDraft._submitted_at);
 
-    const localHasSat = (localDraft.form_instances || []).some(i => i.code === "FM-EPS-45");
-    const serverHasSat = (serverDraft.form_instances || []).some(i => i.code === "FM-EPS-45");
-
-    if (localTime >= serverTime || (localHasSat && !serverHasSat)) {
+    // Only keep localDraft if it is strictly newer than serverDraft by > 5 seconds (e.g. edited offline on this exact device)
+    if (localTime > serverTime + 5000) {
       chosenDraft = localDraft;
     } else {
       chosenDraft = serverDraft;
@@ -6122,9 +6160,10 @@ async function loadTicketDraft(ticketNo) {
 
   if (chosenDraft) {
     applyDraftData(chosenDraft);
+    const chosenTs = chosenDraft._updated_at || chosenDraft._submitted_at || new Date().toISOString();
     try {
       localStorage.setItem(`siamraj_draft_${ticketNo}`, JSON.stringify(chosenDraft));
-      localStorage.setItem(`siamraj_draft_time_${ticketNo}`, chosenDraft._updated_at || new Date().toISOString());
+      localStorage.setItem(`siamraj_draft_time_${ticketNo}`, chosenTs);
     } catch (_) {}
     return true;
   }
@@ -9538,6 +9577,13 @@ async function saveDraft() {
     updateBusyOverlay("บันทึกข้อมูลเรียบร้อยแล้ว!", 100);
     hideBusyOverlay();
     if (result.ok) {
+      if (result.saved_at) {
+        data._updated_at = result.saved_at;
+        try {
+          localStorage.setItem(`siamraj_draft_${ticketNo}`, JSON.stringify(data));
+          localStorage.setItem(`siamraj_draft_time_${ticketNo}`, result.saved_at);
+        } catch (_) {}
+      }
       showToast(`บันทึกร่างใบงาน ${ticketNo} เรียบร้อยแล้ว (เซฟทั้งเครื่องและคลาวด์)`);
       setTimeout(() => loadReportsList(), 400);
       showSaveSuccessModal(ticketNo);

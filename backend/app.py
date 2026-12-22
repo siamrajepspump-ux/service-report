@@ -22,7 +22,18 @@ import time
 
 from typing import Dict, Any, List, Optional, Tuple
 
-from datetime import datetime
+from datetime import datetime, timezone
+
+def _utc_now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+def _normalize_iso_utc(ts: Any) -> str:
+    s = str(ts or "").strip()
+    if not s:
+        return ""
+    if "T" in s and not s.endswith("Z") and "+" not in s[10:] and "-" not in s[10:]:
+        return s + "Z"
+    return s
 
 import openpyxl
 import requests
@@ -1688,7 +1699,7 @@ def save_draft(payload: SaveReportPayload, response: Response):
 
     payload_data = payload.data
 
-    payload_data["_updated_at"] = datetime.now().isoformat()
+    payload_data["_updated_at"] = _utc_now_iso()
 
     payload_data["_status"] = "draft"
 
@@ -1780,38 +1791,47 @@ def load_draft(ticket_no: str, response: Response):
     response.headers["Pragma"] = "no-cache"
     response.headers["Expires"] = "0"
     ticket = ticket_no.strip()
-    file_path = os.path.join(REPORTS_DIR, f"{ticket}_draft.json")
-    if not os.path.exists(file_path):
-        # Also check submitted
-        sub_path = os.path.join(REPORTS_DIR, f"{ticket}_submitted.json")
-        if os.path.exists(sub_path):
-            file_path = sub_path
-        else:
-            # Try fetching from Google Apps Script / Google Drive
+    draft_path = os.path.join(REPORTS_DIR, f"{ticket}_draft.json")
+    sub_path = os.path.join(REPORTS_DIR, f"{ticket}_submitted.json")
+
+    candidates = []
+    for p in (draft_path, sub_path):
+        if os.path.exists(p):
             try:
-                cfg = gas_sync.get_gas_config()
-                if cfg.get("enabled") and cfg.get("webapp_url"):
-                    gas_url = cfg["webapp_url"]
-                    resp = requests.get(f"{gas_url}?action=get_draft&ticket_no={ticket}", timeout=15, allow_redirects=True)
-                    if resp.status_code == 200:
-                        gas_data = resp.json()
-                        if gas_data and gas_data.get("ok") is not False and (gas_data.get("request_no") or gas_data.get("ticket_no") or gas_data.get("customer")):
-                            os.makedirs(REPORTS_DIR, exist_ok=True)
-                            with open(file_path, "w", encoding="utf-8") as f:
-                                json.dump(gas_data, f, ensure_ascii=False, indent=2)
-                            return gas_data
-            except Exception as ge:
-                print(f"[GAS] Draft recovery notice: {ge}")
-            raise HTTPException(status_code=404, detail="No draft found for this ticket")
+                with open(p, "r", encoding="utf-8") as f:
+                    d = json.load(f)
+                if isinstance(d, dict):
+                    ts_str = _normalize_iso_utc(d.get("_updated_at") or d.get("_submitted_at") or "")
+                    if ts_str:
+                        d["_updated_at"] = ts_str
+                    candidates.append((ts_str, os.path.getmtime(p), d))
+            except Exception:
+                pass
+
+    if candidates:
+        # Always return the newest between _draft.json and _submitted.json!
+        candidates.sort(key=lambda item: (item[0] or "", item[1]), reverse=True)
+        return candidates[0][2]
+
+    # Neither exists locally (e.g. Render restarted) -> recover from Google Drive
     try:
-        with open(file_path, "r", encoding="utf-8") as f:
-            data = json.load(f)
-# Return loaded draft or submitted data
-            return data
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        cfg = gas_sync.get_gas_config()
+        if cfg.get("enabled") and cfg.get("webapp_url"):
+            gas_url = cfg["webapp_url"]
+            resp = requests.get(f"{gas_url}?action=get_draft&ticket_no={ticket}", timeout=15, allow_redirects=True)
+            if resp.status_code == 200:
+                gas_data = resp.json()
+                if gas_data and gas_data.get("ok") is not False and (gas_data.get("request_no") or gas_data.get("ticket_no") or gas_data.get("customer")):
+                    ts_str = _normalize_iso_utc(gas_data.get("_updated_at") or gas_data.get("_submitted_at") or "")
+                    if ts_str:
+                        gas_data["_updated_at"] = ts_str
+                    os.makedirs(REPORTS_DIR, exist_ok=True)
+                    with open(draft_path, "w", encoding="utf-8") as f:
+                        json.dump(gas_data, f, ensure_ascii=False, indent=2)
+                    return gas_data
+    except Exception as ge:
+        print(f"[GAS] Draft recovery notice: {ge}")
+    raise HTTPException(status_code=404, detail="No draft found for this ticket")
 
 @app.delete("/api/reports/{ticket_no}")
 @app.post("/api/reports/reset/{ticket_no}")
@@ -1968,7 +1988,7 @@ def submit_and_generate(payload: SubmitPayload):
 
     data["_status"] = "submitted"
 
-    data["_submitted_at"] = datetime.now().isoformat()
+    data["_submitted_at"] = _utc_now_iso()
 
 
 
@@ -2728,6 +2748,13 @@ def submit_and_generate(payload: SubmitPayload):
         sub_path = os.path.join(REPORTS_DIR, f"{ticket}_submitted.json")
         with open(sub_path, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
+        # Keep _draft.json synced with latest submitted state so cross-device reloads never see stale draft!
+        draft_sync_path = os.path.join(REPORTS_DIR, f"{ticket}_draft.json")
+        try:
+            with open(draft_sync_path, "w", encoding="utf-8") as df:
+                json.dump(data, df, ensure_ascii=False, indent=2)
+        except Exception:
+            pass
 
         # Sync to Google Sheets & Google Drive in background (Hybrid Database)
         try:

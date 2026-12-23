@@ -1,0 +1,1237 @@
+<!DOCTYPE html>
+<html lang="th" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Siamraj Service Report v2 (UI/UX Prototype)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@300;400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"IBM Plex Sans Thai"', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            brand: {
+              50: '#fff1f2',
+              100: '#ffe4e6',
+              200: '#fecdd3',
+              500: '#e11d48',
+              600: '#c8102e',
+              700: '#a50d26',
+              800: '#881337',
+              900: '#4c0519',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    body {
+      font-family: 'IBM Plex Sans Thai', system-ui, -apple-system, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .glass-header {
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    input, select, textarea {
+      font-size: 16px; /* Prevents iOS auto-zoom on focus */
+    }
+    @media (min-width: 640px) {
+      input, select, textarea { font-size: 14px; }
+    }
+    .status-dot-done { box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18); }
+    .status-dot-wip { box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.22); }
+    .card-lift {
+      transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+    }
+    .card-lift:hover {
+      transform: translateY(-1px);
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col transition-colors duration-200 pb-20 lg:pb-0">
+
+  <!-- ================= PROTOTYPE NOTICE STRIP ================= -->
+  <div class="bg-slate-900 dark:bg-slate-900 text-slate-200 text-[11px] px-3 py-1.5 border-b border-slate-800">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center space-x-2">
+        <span class="px-1.5 py-0.5 rounded bg-brand-600 text-white font-bold text-[10px] tracking-wider uppercase">UI Prototype v2</span>
+        <span class="text-slate-300">หน้าตาเวอร์ชันทดลอง (ข้อมูลตัวอย่าง — ไม่กระทบแอปจริงหรือ Google Drive)</span>
+      </div>
+      <a href="/" class="text-amber-300 hover:text-amber-200 font-semibold flex items-center space-x-1 transition">
+        <i data-lucide="arrow-left" class="w-3 h-3"></i>
+        <span>กลับไปหน้าแอปจริง (v1)</span>
+      </a>
+    </div>
+  </div>
+
+  <!-- ================= MODERN CLEAN GLASS HEADER ================= -->
+  <header class="sticky top-0 z-40 glass-header bg-white/85 dark:bg-slate-900/85 border-b border-slate-200/80 dark:border-slate-800/80">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2">
+
+      <!-- Left: Brand Identity + Workspace Breadcrumb -->
+      <div class="flex items-center space-x-3 min-w-0">
+        <button type="button" onclick="switchView('dashboard')" class="flex items-center space-x-2.5 group text-left min-w-0 cursor-pointer">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-brand-600 to-brand-700 text-white flex items-center justify-center shadow-sm shadow-brand-600/25 shrink-0 font-bold tracking-tight text-sm group-hover:scale-105 transition">
+            SR
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center space-x-1.5">
+              <span class="font-bold text-sm sm:text-base tracking-tight text-slate-900 dark:text-white truncate">Siamraj Service</span>
+              <span class="hidden sm:inline-block text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">v2.0</span>
+            </div>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:block truncate">Smart Field Service & ISO Report Portal</p>
+          </div>
+        </button>
+      </div>
+
+      <!-- Center/Right: Live Cloud Sync Pill + Actions + Theme Toggle -->
+      <div class="flex items-center space-x-1.5 sm:space-x-2.5 shrink-0">
+
+        <!-- Live Cloud Sync Status Pill -->
+        <button type="button" onclick="simulateCloudSync()" id="syncStatusPill"
+                class="flex items-center space-x-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/70 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition cursor-pointer"
+                title="คลิกเพื่อจำลองการซิงค์ข้อมูลกับคลาวด์">
+          <span id="syncDot" class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+          <span id="syncText" class="hidden md:inline">ซิงค์คลาวด์แล้ว • 09:55</span>
+          <span id="syncTextShort" class="md:hidden">ซิงค์แล้ว</span>
+        </button>
+
+        <!-- Workspace Quick Actions (Desktop) -->
+        <div id="headerWorkspaceActions" class="hidden sm:flex items-center space-x-2">
+          <button type="button" onclick="openExportModal()" class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 flex items-center space-x-1.5 transition cursor-pointer">
+            <i data-lucide="send" class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400"></i>
+            <span>ส่งลูกค้า PDF</span>
+          </button>
+          <button type="button" onclick="simulateCloudUpload()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-brand-600 hover:bg-brand-700 text-white shadow-sm shadow-brand-600/20 flex items-center space-x-1.5 transition cursor-pointer">
+            <i data-lucide="cloud-upload" class="w-3.5 h-3.5"></i>
+            <span>ส่งเก็บคลาวด์</span>
+          </button>
+        </div>
+
+        <!-- Light / Dark Mode Switch -->
+        <button type="button" onclick="toggleTheme()" id="btnThemeToggle"
+                class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-700 dark:text-amber-300 transition cursor-pointer"
+                title="สลับโหมดสว่าง / โหมดมืด">
+          <i data-lucide="moon" id="iconThemeMoon" class="w-4 h-4 dark:hidden"></i>
+          <i data-lucide="sun" id="iconThemeSun" class="w-4 h-4 hidden dark:block"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ================= MAIN CONTAINER ================= -->
+  <main class="max-w-7xl w-full mx-auto px-3 sm:px-6 py-5 sm:py-7 flex-1">
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 1: EXECUTIVE HOME DASHBOARD (หน้าแรก: งานนัดหมายวันนี้)           -->
+    <!-- ===================================================================== -->
+    <section id="viewDashboard" class="space-y-6">
+
+      <!-- Hero Greeting + Spotlight Search -->
+      <div class="relative overflow-hidden rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm p-5 sm:p-8">
+        <div class="absolute -right-16 -top-16 w-64 h-64 rounded-full bg-brand-500/5 dark:bg-brand-500/10 blur-3xl pointer-events-none"></div>
+        <div class="relative max-w-3xl space-y-4">
+          <div class="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-brand-50 dark:bg-brand-950/60 border border-brand-200/70 dark:border-brand-800/50 text-brand-700 dark:text-brand-300 text-xs font-semibold">
+            <i data-lucide="calendar-days" class="w-3.5 h-3.5"></i>
+            <span>วันพุธที่ 23 ธันวาคม 2569 • งานนัดหมายวันนี้ 4 งาน</span>
+          </div>
+
+          <div>
+            <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
+              สวัสดีทีมบริการสยามราช 👋
+            </h1>
+            <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">
+              ค้นหาเลข Request No. หรือแตะเลือกใบงานนัดหมายวันนี้ด้านล่างเพื่อเริ่มบันทึกและออกเอกสาร ISO ได้ทันที
+            </p>
+          </div>
+
+          <!-- Spotlight Search -->
+          <div class="flex flex-col sm:flex-row gap-2.5 pt-1">
+            <div class="relative flex-1">
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+              <input type="text" id="dashSearchInput" oninput="filterDashboardJobs(this.value)"
+                     placeholder="พิมพ์เลข Request เช่น 260842, ชื่อลูกค้า หรือรุ่นปั๊ม..."
+                     class="w-full pl-10 pr-4 py-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500/40 focus:border-brand-600 transition font-medium">
+            </div>
+            <button type="button" onclick="openJobWorkspace('260842')"
+                    class="px-5 py-3 rounded-2xl bg-brand-600 hover:bg-brand-700 active:scale-[0.99] text-white font-bold text-sm shadow-sm shadow-brand-600/25 flex items-center justify-center space-x-2 transition cursor-pointer shrink-0">
+              <i data-lucide="folder-open" class="w-4 h-4"></i>
+              <span>เปิดงาน 260842</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- KPI Summary Cards -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 flex items-center space-x-3.5 shadow-xs">
+          <div class="w-11 h-11 rounded-2xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+            <i data-lucide="calendar-check" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <div class="text-2xl font-bold text-slate-900 dark:text-white leading-none">4</div>
+            <div class="text-xs text-slate-500 dark:text-slate-400 mt-1 font-medium">นัดหมายวันนี้</div>
+          </div>
+        </div>
+
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 flex items-center space-x-3.5 shadow-xs">
+          <div class="w-11 h-11 rounded-2xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+            <i data-lucide="file-pen-line" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <div class="text-2xl font-bold text-slate-900 dark:text-white leading-none">2</div>
+            <div class="text-xs text-slate-500 dark:text-slate-400 mt-1 font-medium">กำลังทำ (ร่าง)</div>
+          </div>
+        </div>
+
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 flex items-center space-x-3.5 shadow-xs">
+          <div class="w-11 h-11 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+            <i data-lucide="cloud-check" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <div class="text-2xl font-bold text-slate-900 dark:text-white leading-none">1</div>
+            <div class="text-xs text-slate-500 dark:text-slate-400 mt-1 font-medium">ส่งขึ้นคลาวด์แล้ว</div>
+          </div>
+        </div>
+
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 flex items-center space-x-3.5 shadow-xs">
+          <div class="w-11 h-11 rounded-2xl bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
+            <i data-lucide="images" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <div class="text-2xl font-bold text-slate-900 dark:text-white leading-none">24</div>
+            <div class="text-xs text-slate-500 dark:text-slate-400 mt-1 font-medium">รูปภาพบน Drive</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Today's Jobs Section -->
+      <div class="space-y-3.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center space-x-2">
+            <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">งานนัดหมายวันนี้ (Appointment Today)</h2>
+            <span class="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300">แตะเพื่อเข้าทำรายงาน</span>
+          </div>
+          <div class="flex items-center space-x-1.5 text-xs">
+            <button type="button" onclick="filterGroup('ALL', this)" class="grp-filter-btn px-3 py-1.5 rounded-xl font-semibold bg-slate-900 text-white dark:bg-white dark:text-slate-900 transition cursor-pointer">ทั้งหมด</button>
+            <button type="button" onclick="filterGroup('Group A', this)" class="grp-filter-btn px-3 py-1.5 rounded-xl font-semibold bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer">Group A</button>
+            <button type="button" onclick="filterGroup('Group B', this)" class="grp-filter-btn px-3 py-1.5 rounded-xl font-semibold bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer">Group B</button>
+            <button type="button" onclick="filterGroup('Group C', this)" class="grp-filter-btn px-3 py-1.5 rounded-xl font-semibold bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer">Group C</button>
+          </div>
+        </div>
+
+        <div id="dashboardJobsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 2: SMART WORKSPACE (PC SIDEBAR + MOBILE CARD-FIRST FORMS)        -->
+    <!-- ===================================================================== -->
+    <section id="viewWorkspace" class="hidden space-y-4">
+
+      <!-- Active Ticket Top Bar -->
+      <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center space-x-3 min-w-0">
+          <button type="button" onclick="switchView('dashboard')" class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-200 transition cursor-pointer shrink-0" title="กลับหน้าหลัก">
+            <i data-lucide="arrow-left" class="w-4 h-4"></i>
+          </button>
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <span id="wsTicketNo" class="font-mono text-sm sm:text-base font-bold text-brand-600 dark:text-brand-400">260842</span>
+              <span id="wsGroupBadge" class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200/70 dark:border-blue-800">Group A</span>
+              <span id="wsDetailBadge" class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">Start up Commissioning</span>
+            </div>
+            <div id="wsCustomerName" class="text-sm font-bold text-slate-900 dark:text-white truncate mt-0.5">บริษัท สยาม บางนาแลนด์ จำกัด • บางนา กม.18</div>
+          </div>
+        </div>
+
+        <!-- Overall Progress Bar + Sync Button -->
+        <div class="flex items-center space-x-3 w-full sm:w-auto justify-between sm:justify-end pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100 dark:border-slate-800">
+          <div class="flex items-center space-x-2.5">
+            <div class="text-right">
+              <div class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">ความคืบหน้าชุดเอกสาร</div>
+              <div class="text-xs font-bold text-slate-900 dark:text-white"><span id="wsProgressText">5 / 7 ใบงานพร้อมส่ง</span></div>
+            </div>
+            <div class="w-20 h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+              <div id="wsProgressBar" class="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-300" style="width: 72%"></div>
+            </div>
+          </div>
+          <button type="button" onclick="simulateCloudSync()" class="px-3 py-1.5 rounded-xl bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 text-xs font-bold flex items-center space-x-1.5 transition cursor-pointer shrink-0">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+            <span class="hidden sm:inline">ดึงล่าสุด</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Mobile Pump & Form Switcher (Visible < lg) -->
+      <div class="lg:hidden space-y-2.5">
+        <!-- Pump Set Pills -->
+        <div class="flex items-center space-x-2 overflow-x-auto no-scrollbar pb-0.5">
+          <button type="button" onclick="selectPumpSet(1)" id="mobPumpBtn1" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-900 text-white dark:bg-white dark:text-slate-900 flex items-center space-x-1.5 shrink-0 shadow-xs cursor-pointer">
+            <span class="w-2 h-2 rounded-full bg-blue-400"></span>
+            <span>ปั๊ม 1: Kow125x3</span>
+          </button>
+          <button type="button" onclick="selectPumpSet(2)" id="mobPumpBtn2" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 flex items-center space-x-1.5 shrink-0 cursor-pointer">
+            <span class="w-2 h-2 rounded-full bg-purple-400"></span>
+            <span>ปั๊ม 2: H4124A</span>
+          </button>
+          <button type="button" onclick="showDemoToast('จำลองการเพิ่มชุดปั๊มตัวที่ 3 พร้อมข้อมูลแยกอิสระ')" class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0 cursor-pointer">
+            + เพิ่มปั๊ม
+          </button>
+        </div>
+
+        <!-- Horizontal Form Chips with Completion Dots -->
+        <div id="mobileFormChips" class="flex items-center space-x-2 overflow-x-auto no-scrollbar pb-1">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+
+      <!-- Desktop Split Layout: Sticky Sidebar (Left) + Active Form Canvas (Right) -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+        <!-- LEFT SIDEBAR (PC >= lg) -->
+        <aside class="hidden lg:block lg:col-span-3 sticky top-20 space-y-4">
+          <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-3.5 shadow-xs space-y-4">
+
+            <!-- Zone 1: Job-Level Forms -->
+            <div class="space-y-1.5">
+              <div class="px-2 flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                <span>เอกสารรวมของงาน (1 ชุด)</span>
+              </div>
+              <div id="sidebarJobForms" class="space-y-1"></div>
+            </div>
+
+            <div class="border-t border-slate-100 dark:border-slate-800"></div>
+
+            <!-- Zone 2: Pump Sets -->
+            <div class="space-y-3">
+              <div class="px-2 flex items-center justify-between">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">ชุดอุปกรณ์ปั๊ม</span>
+                <button type="button" onclick="showDemoToast('เพิ่มชุดปั๊มตัวใหม่: แยกใบงานและรูปถ่ายอิสระ')" class="text-[11px] font-bold text-brand-600 dark:text-brand-400 hover:underline cursor-pointer">+ เพิ่มปั๊ม</button>
+              </div>
+              <div id="sidebarPumpGroups" class="space-y-3"></div>
+            </div>
+
+            <!-- Legend -->
+            <div class="pt-3 border-t border-slate-100 dark:border-slate-800 px-2 flex items-center justify-between text-[10px] text-slate-400 dark:text-slate-500">
+              <span class="flex items-center space-x-1"><span class="w-2 h-2 rounded-full bg-emerald-500"></span><span>ครบแล้ว</span></span>
+              <span class="flex items-center space-x-1"><span class="w-2 h-2 rounded-full bg-amber-400"></span><span>กำลังกรอก</span></span>
+              <span class="flex items-center space-x-1"><span class="w-2 h-2 rounded-full bg-slate-300 dark:bg-slate-600"></span><span>ยังไม่เริ่ม</span></span>
+            </div>
+          </div>
+        </aside>
+
+        <!-- RIGHT CANVAS: ACTIVE FORM CONTENT -->
+        <div class="lg:col-span-9 space-y-4 min-w-0">
+
+          <!-- Collapsible Shared Pump Profile Banner -->
+          <div class="rounded-2xl bg-gradient-to-r from-slate-900 to-slate-800 dark:from-slate-900 dark:to-slate-800/90 text-white p-4 shadow-sm border border-slate-700/60">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center space-x-2.5">
+                <span id="pumpProfileDot" class="w-3 h-3 rounded-full bg-blue-400 ring-4 ring-blue-400/20"></span>
+                <div>
+                  <div class="text-xs text-slate-300 font-medium">ข้อมูลอุปกรณ์ชุดปัจจุบัน (ซิงค์ทุกใบงานในชุดปั๊มนี้อัตโนมัติ)</div>
+                  <div id="pumpProfileSummary" class="text-sm font-bold text-white mt-0.5">ปั๊มตัวที่ 1 • Eleatromoto / Kow125x3 • S/N: SN-260842-01 • Motor: Brookcronton 75 kW</div>
+                </div>
+              </div>
+              <button type="button" onclick="togglePumpProfileEdit()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold flex items-center space-x-1.5 transition cursor-pointer">
+                <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+                <span id="btnPumpEditLabel">แก้ไขข้อมูลปั๊ม</span>
+              </button>
+            </div>
+            <div id="pumpProfileEditor" class="hidden grid grid-cols-1 sm:grid-cols-4 gap-3 mt-4 pt-4 border-t border-white/10 text-xs">
+              <div>
+                <label class="block text-slate-300 mb-1">Pump Brand</label>
+                <input type="text" id="edPumpBrand" value="Eleatromoto" oninput="updatePumpSummary()" class="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-400">
+              </div>
+              <div>
+                <label class="block text-slate-300 mb-1">Pump Model</label>
+                <input type="text" id="edPumpModel" value="Kow125x3" oninput="updatePumpSummary()" class="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-400">
+              </div>
+              <div>
+                <label class="block text-slate-300 mb-1">Serial No.</label>
+                <input type="text" id="edPumpSn" value="SN-260842-01" oninput="updatePumpSummary()" class="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-400">
+              </div>
+              <div>
+                <label class="block text-slate-300 mb-1">Motor / kW</label>
+                <input type="text" id="edPumpMotor" value="Brookcronton 75 kW" oninput="updatePumpSummary()" class="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-400">
+              </div>
+            </div>
+          </div>
+
+          <!-- ================= FORM PANEL: FM-EPS-22 CHECK REPORT (MOBILE-FRIENDLY CARDS) ================= -->
+          <div id="panel-FM-EPS-22" class="demo-panel space-y-4">
+            <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+              <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center space-x-2.5">
+                  <span class="px-2.5 py-1 rounded-lg bg-blue-600 text-white text-xs font-bold">FM-EPS-22</span>
+                  <div>
+                    <h3 class="font-bold text-base text-slate-900 dark:text-white">Check Report (ตรวจสภาพเครื่องจักร)</h3>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">ออกแบบใหม่ให้กรอกค่า Alignment & Vibration บนมือถือได้ทันทีโดยไม่ต้องซูม</p>
+                  </div>
+                </div>
+                <span class="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-xs font-bold">
+                  <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                  <span>กรอกครบแล้ว</span>
+                </span>
+              </div>
+
+              <div class="p-4 sm:p-6 space-y-6">
+                <!-- Visual Inspection Checklist: Clean Toggle Pills -->
+                <div class="space-y-3">
+                  <div class="flex items-center justify-between">
+                    <h4 class="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center space-x-2">
+                      <i data-lucide="check-square" class="w-4 h-4 text-blue-600 dark:text-blue-400"></i>
+                      <span>1. ตรวจสภาพภายนอก (Visual Inspection)</span>
+                    </h4>
+                    <span class="text-xs text-slate-400">แตะเลือกสถานะได้เลย</span>
+                  </div>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5" id="visualChecklistDemo"></div>
+                </div>
+
+                <!-- Mobile-First Vibration Cards (Instead of cramped horizontal table!) -->
+                <div class="space-y-3">
+                  <div class="flex items-center justify-between">
+                    <h4 class="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center space-x-2">
+                      <i data-lucide="activity" class="w-4 h-4 text-brand-600 dark:text-brand-400"></i>
+                      <span>2. ค่าความสั่นสะเทือน (Vibration mm/s) — การ์ดกรอกง่ายบนมือถือ</span>
+                    </h4>
+                    <span class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">Auto เติม 0 หน้าจุด (.5 → 0.5)</span>
+                  </div>
+
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" id="vibrationCardsDemo"></div>
+                </div>
+
+                <!-- Motor Current & Operation -->
+                <div class="space-y-3">
+                  <h4 class="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center space-x-2">
+                    <i data-lucide="zap" class="w-4 h-4 text-amber-500"></i>
+                    <span>3. ค่ากระแสไฟฟ้าและแรงดันขณะเดินเครื่อง</span>
+                  </h4>
+                  <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800">
+                      <label class="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">Current R (A)</label>
+                      <input type="text" value="84.2" class="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono font-bold text-center text-slate-900 dark:text-white focus:ring-2 focus:ring-brand-500/40 focus:border-brand-600 focus:outline-none">
+                    </div>
+                    <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800">
+                      <label class="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">Current S (A)</label>
+                      <input type="text" value="83.8" class="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono font-bold text-center text-slate-900 dark:text-white focus:ring-2 focus:ring-brand-500/40 focus:border-brand-600 focus:outline-none">
+                    </div>
+                    <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800">
+                      <label class="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">Current T (A)</label>
+                      <input type="text" value="84.5" class="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono font-bold text-center text-slate-900 dark:text-white focus:ring-2 focus:ring-brand-500/40 focus:border-brand-600 focus:outline-none">
+                    </div>
+                    <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800">
+                      <label class="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">Discharge (Bar)</label>
+                      <input type="text" value="4.8" class="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono font-bold text-center text-slate-900 dark:text-white focus:ring-2 focus:ring-brand-500/40 focus:border-brand-600 focus:outline-none">
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ================= FORM PANEL: FM-EPS-31 INSPECTION (NO-ZOOM MOBILE CARDS) ================= -->
+          <div id="panel-FM-EPS-31" class="demo-panel hidden space-y-4">
+            <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+              <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center space-x-2.5">
+                  <span class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold">FM-EPS-31</span>
+                  <div>
+                    <h3 class="font-bold text-base text-slate-900 dark:text-white">Inspection Report (วัดขนาดชิ้นส่วน)</h3>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">ตารางวัดขนาดแบบการ์ดแนวตั้งบนมือถือ — ช่องใหญ่ กดง่าย ไม่ต้องเลื่อนซ้าย-ขวา</p>
+                  </div>
+                </div>
+                <span class="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 text-xs font-bold">
+                  <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+                  <span>กรอกแล้ว 3 / 4 จุด</span>
+                </span>
+              </div>
+
+              <div class="p-4 sm:p-6 space-y-3" id="inspectionCardsDemo"></div>
+            </div>
+          </div>
+
+          <!-- ================= FORM PANEL: FM-EPS-23 SERVICE REPORT + CUSTOMER SIGN MODE ================= -->
+          <div id="panel-FM-EPS-23" class="demo-panel hidden space-y-4">
+            <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+              <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center space-x-2.5">
+                  <span class="px-2.5 py-1 rounded-lg bg-brand-600 text-white text-xs font-bold">FM-EPS-23</span>
+                  <div>
+                    <h3 class="font-bold text-base text-slate-900 dark:text-white">Service Report (รายงานการบริการ)</h3>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">บันทึกอาการ สาเหตุ การแก้ไข และส่งมอบให้ลูกค้าเซ็นรับงาน</p>
+                  </div>
+                </div>
+                <button type="button" onclick="openSignModeModal()" class="px-3.5 py-2 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-bold flex items-center space-x-1.5 shadow-xs hover:opacity-90 transition cursor-pointer">
+                  <i data-lucide="pen-tool" class="w-3.5 h-3.5"></i>
+                  <span>โหมดยื่นให้ลูกค้าเซ็นชื่อ</span>
+                </button>
+              </div>
+
+              <div class="p-4 sm:p-6 space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">วันที่เข้าบริการ</label>
+                    <input type="text" value="23/12/2026" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 font-medium text-slate-900 dark:text-white">
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">เวลาเริ่มงาน</label>
+                    <input type="text" value="08:30" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 font-mono font-medium text-slate-900 dark:text-white">
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">เวลาเสร็จสิ้น</label>
+                    <input type="text" value="16:30" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 font-mono font-medium text-slate-900 dark:text-white">
+                  </div>
+                </div>
+
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">รายละเอียดงาน / สิ่งที่ตรวจพบและการดำเนินการ</label>
+                  <textarea rows="4" class="w-full px-3.5 py-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white leading-relaxed focus:outline-none focus:ring-2 focus:ring-brand-500/40 focus:border-brand-600">เข้าดำเนินการ Start up Commissioning ปั๊ม Eleatromoto รุ่น Kow125x3 ตรวจเช็ค Alignment, ทิศทางการหมุนมอเตอร์ และเดินเครื่องทดสอบโหลดจริง ความสั่นสะเทือนและกระแสไฟอยู่ในเกณฑ์มาตรฐาน ปั๊มพร้อมใช้งานปกติ</textarea>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ================= FORM PANEL: PHOTO REPORT ================= -->
+          <div id="panel-PHOTO_REPORT" class="demo-panel hidden space-y-4">
+            <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+              <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center space-x-2.5">
+                  <span class="px-2.5 py-1 rounded-lg bg-purple-600 text-white text-xs font-bold">PHOTO</span>
+                  <div>
+                    <h3 class="font-bold text-base text-slate-900 dark:text-white">Photo Report (รายงานภาพถ่ายประกอบ)</h3>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">จัดเรียงรูปง่าย เปลี่ยนรูปเฉพาะใบได้ และบันทึกขึ้น Google Drive อัตโนมัติ</p>
+                  </div>
+                </div>
+                <button type="button" onclick="showDemoToast('เปิดกล้องหรือเลือกหลายรูปจากคลังภาพ (รองรับ iOS/Android)')" class="px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold flex items-center space-x-1.5 shadow-xs transition cursor-pointer">
+                  <i data-lucide="camera" class="w-4 h-4"></i>
+                  <span>+ ถ่ายรูป / เพิ่มรูป</span>
+                </button>
+              </div>
+
+              <div class="p-4 sm:p-6 space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4" id="photoCardsDemo"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ================= FORM PANEL: FM-EPS-21 EXPENSE & FM-EPS-45 SATISFACTION ================= -->
+          <div id="panel-FM-EPS-21" class="demo-panel hidden space-y-4">
+            <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs p-5 sm:p-6 space-y-4">
+              <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-2.5">
+                  <span class="px-2.5 py-1 rounded-lg bg-amber-600 text-white text-xs font-bold">FM-EPS-21</span>
+                  <div>
+                    <h3 class="font-bold text-base text-slate-900 dark:text-white">Service Expense (ใบสรุปค่าใช้จ่าย)</h3>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">ลง SD-EPS-01 อัตโนมัติ • คำนวณชั่วโมงทำงานและค่าน้ำมันเชื่อมถึงกัน</p>
+                  </div>
+                </div>
+                <span class="px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-xs font-bold">กรอกครบแล้ว</span>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800">
+                  <div class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">ค่าแรงงานบริการ</div>
+                  <div class="font-mono font-bold text-base text-slate-900 dark:text-white mt-1">SD-EPS-01</div>
+                </div>
+                <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800">
+                  <div class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">ระยะทางไป-กลับ (กม.)</div>
+                  <div class="font-mono font-bold text-base text-slate-900 dark:text-white mt-1">120 กม. <span class="text-xs font-normal text-emerald-600 dark:text-emerald-400">(600.00 ฿)</span></div>
+                </div>
+                <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800">
+                  <div class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">รวมเวลาปฏิบัติงาน</div>
+                  <div class="font-mono font-bold text-base text-slate-900 dark:text-white mt-1">8 ชม. <span class="text-xs font-normal text-slate-400">(08:30 – 16:30)</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="panel-FM-EPS-45" class="demo-panel hidden space-y-4">
+            <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs p-5 sm:p-6 space-y-4">
+              <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-2.5">
+                  <span class="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-xs font-bold">FM-EPS-45</span>
+                  <div>
+                    <h3 class="font-bold text-base text-slate-900 dark:text-white">แบบประเมินความพึงพอใจลูกค้า</h3>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">ปุ่มคะแนนใหญ่แตะง่าย เหมาะสำหรับยื่นให้ลูกค้าประเมินบนมือถือ/แท็บเล็ต</p>
+                  </div>
+                </div>
+                <span class="px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 text-xs font-bold">รอลูกค้าประเมิน</span>
+              </div>
+
+              <div class="space-y-3" id="satDemoRows"></div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ================= MOBILE BOTTOM NAVIGATION BAR (< lg) ================= -->
+  <nav class="lg:hidden fixed bottom-0 left-0 right-0 z-40 glass-header bg-white/95 dark:bg-slate-900/95 border-t border-slate-200 dark:border-slate-800 px-2 py-1.5" style="padding-bottom: calc(0.35rem + env(safe-area-inset-bottom, 0px));">
+    <div class="grid grid-cols-4 gap-1 max-w-md mx-auto">
+      <button type="button" onclick="switchView('dashboard')" id="navHome" class="py-1.5 rounded-xl flex flex-col items-center justify-center text-brand-600 dark:text-brand-400 font-bold text-[11px] cursor-pointer">
+        <i data-lucide="layout-dashboard" class="w-5 h-5 mb-0.5"></i>
+        <span>หน้าหลัก</span>
+      </button>
+      <button type="button" onclick="openJobWorkspace('260842')" id="navWork" class="py-1.5 rounded-xl flex flex-col items-center justify-center text-slate-500 dark:text-slate-400 font-semibold text-[11px] cursor-pointer">
+        <i data-lucide="clipboard-list" class="w-5 h-5 mb-0.5"></i>
+        <span>ใบงาน</span>
+      </button>
+      <button type="button" onclick="openExportModal()" class="py-1.5 rounded-xl flex flex-col items-center justify-center text-emerald-600 dark:text-emerald-400 font-bold text-[11px] cursor-pointer">
+        <i data-lucide="send" class="w-5 h-5 mb-0.5"></i>
+        <span>ส่งลูกค้า</span>
+      </button>
+      <button type="button" onclick="simulateCloudUpload()" class="py-1.5 rounded-xl flex flex-col items-center justify-center text-slate-700 dark:text-slate-200 font-bold text-[11px] cursor-pointer">
+        <i data-lucide="cloud-upload" class="w-5 h-5 mb-0.5 text-brand-600 dark:text-brand-400"></i>
+        <span>ขึ้นคลาวด์</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- ================= MODAL: CUSTOMER EXPORT PREVIEW ================= -->
+  <div id="modalDemoExport" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl max-w-md w-full border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <div>
+          <h3 class="font-bold text-base text-slate-900 dark:text-white">ส่งออก PDF ให้ลูกค้า</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400">รวมหน้าปกรายงาน (หน้า 1) อัตโนมัติทุกครั้ง</p>
+        </div>
+        <button type="button" onclick="closeExportModal()" class="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-5 space-y-3 text-xs">
+        <div class="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/70 text-emerald-800 dark:text-emerald-200 flex items-center space-x-2.5">
+          <i data-lucide="book-open-check" class="w-4 h-4 shrink-0"></i>
+          <span>หน้า 1: หน้าปก <strong>SERVICE REPORT</strong> (ดึงข้อมูลครบ 2 ปั๊มอัตโนมัติ)</span>
+        </div>
+        <label class="flex items-center justify-between p-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 cursor-pointer">
+          <span class="font-semibold text-slate-800 dark:text-slate-100">FM-EPS-23 Service Report (ปั๊ม 1)</span>
+          <input type="checkbox" checked class="w-5 h-5 accent-brand-600 rounded">
+        </label>
+        <label class="flex items-center justify-between p-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 cursor-pointer">
+          <span class="font-semibold text-slate-800 dark:text-slate-100">FM-EPS-22 Check Report (ปั๊ม 1)</span>
+          <input type="checkbox" checked class="w-5 h-5 accent-brand-600 rounded">
+        </label>
+        <label class="flex items-center justify-between p-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 cursor-pointer">
+          <span class="font-semibold text-slate-800 dark:text-slate-100">Photo Report (8 รูปภาพ)</span>
+          <input type="checkbox" checked class="w-5 h-5 accent-brand-600 rounded">
+        </label>
+
+        <div class="grid grid-cols-2 gap-2.5 pt-2">
+          <button type="button" onclick="closeExportModal(); showDemoToast('เปิดหน้าต่างแชร์ไฟล์ .pdf เข้า LINE / Email (ไม่เด้ง WPS)')" class="py-3 px-4 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-bold flex items-center justify-center space-x-1.5 shadow-sm cursor-pointer">
+            <i data-lucide="share-2" class="w-4 h-4"></i>
+            <span>แชร์เข้า LINE</span>
+          </button>
+          <button type="button" onclick="closeExportModal(); showDemoToast('ดาวน์โหลดไฟล์ 260842_สยามบางนาแลนด์.pdf ลง Downloads แล้ว')" class="py-3 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center justify-center space-x-1.5 shadow-sm cursor-pointer">
+            <i data-lucide="download" class="w-4 h-4"></i>
+            <span>บันทึก .pdf</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: CLEAN CUSTOMER SIGN MODE ================= -->
+  <div id="modalSignMode" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-lg w-full border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <div>
+          <span class="text-[10px] font-bold uppercase tracking-wider text-brand-600 dark:text-brand-400">Customer Sign-Off Mode</span>
+          <h3 class="font-bold text-base text-slate-900 dark:text-white">ลงนามรับรองการให้บริการ (บริษัท สยามราช จำกัด (มหาชน))</h3>
+        </div>
+        <button type="button" onclick="closeSignModeModal()" class="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-6 space-y-4">
+        <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs space-y-1">
+          <div class="font-bold text-slate-900 dark:text-white">Request No. 260842 — บริษัท สยาม บางนาแลนด์ จำกัด</div>
+          <div class="text-slate-500 dark:text-slate-400">งาน: Start up Commissioning • ปั๊ม: Eleatromoto Kow125x3</div>
+        </div>
+        <div class="h-44 rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950 flex flex-col items-center justify-center text-slate-400">
+          <i data-lucide="pen-line" class="w-7 h-7 mb-1.5 opacity-60"></i>
+          <span class="text-xs font-medium">พื้นที่ให้ลูกค้าใช้นิ้วเซ็นชื่ออย่างสบายตา (ไม่มีปุ่มช่างรกตา)</span>
+        </div>
+        <div class="flex items-center justify-end space-x-2">
+          <button type="button" onclick="closeSignModeModal()" class="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer">ปิด</button>
+          <button type="button" onclick="closeSignModeModal(); showDemoToast('บันทึกลายเซ็นลูกค้าเรียบร้อยแล้ว!')" class="px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold shadow-sm cursor-pointer">ยืนยันลายเซ็น</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= TOAST ================= -->
+  <div id="demoToast" class="hidden fixed bottom-24 lg:bottom-6 right-4 left-4 sm:left-auto sm:max-w-sm z-50 bg-slate-900 dark:bg-white text-white dark:text-slate-900 px-4 py-3 rounded-2xl shadow-2xl flex items-center space-x-2.5 text-xs font-semibold">
+    <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 dark:text-emerald-600 shrink-0"></i>
+    <span id="demoToastText">-</span>
+  </div>
+
+  <script>
+    // ================= SAMPLE DATA FOR PROTOTYPE =================
+    const DEMO_JOBS = [
+      {
+        req: "260842",
+        group: "Group A",
+        customer: "บริษัท สยาม บางนาแลนด์ จำกัด",
+        site: "บางนา กม.18",
+        detail: "Start up Commissioning",
+        pumps: "2 ปั๊ม (Eleatromoto Kow125x3, VIKING H4124A)",
+        tech: "รณพร ทองดี",
+        status: "draft",
+        statusLabel: "กำลังทำ (ร่าง)",
+        doneForms: 5,
+        totalForms: 7,
+        syncTime: "ซิงค์แล้ว 09:55"
+      },
+      {
+        req: "260851",
+        group: "Group B",
+        customer: "บริษัท บริดจสโตนไทร์ แมนูแฟคเจอริ่ง จำกัด",
+        site: "นิคมฯ อมตะนคร ชลบุรี",
+        detail: "ถอดตรวจเช็ค Job 215/69",
+        pumps: "1 ปั๊ม (VIKING KK4124A)",
+        tech: "อนุชา / รณพร",
+        status: "draft",
+        statusLabel: "กำลังทำ (ร่าง)",
+        doneForms: 3,
+        totalForms: 5,
+        syncTime: "ซิงค์แล้ว 09:42"
+      },
+      {
+        req: "260849",
+        group: "Group C",
+        customer: "บริษัท ซิงค์ อีเล็กทริค (ประเทศไทย) จำกัด",
+        site: "ระยอง",
+        detail: "ประกอบซ่อม Job 208/69",
+        pumps: "1 ปั๊ม (VIKING L4124A)",
+        tech: "รณพร ทองดี",
+        status: "submitted",
+        statusLabel: "ส่งคลาวด์แล้ว",
+        doneForms: 6,
+        totalForms: 6,
+        syncTime: "ขึ้น Drive แล้ว"
+      },
+      {
+        req: "260848",
+        group: "Group A",
+        customer: "บริษัท เซ็ปเป้ จำกัด (มหาชน)",
+        site: "ลำลูกกา ปทุมธานี",
+        detail: "PM ตรวจเช็คประจำปี",
+        pumps: "3 ปั๊ม (WILDEN P400, VIKING H4124A)",
+        tech: "รณพร ทองดี",
+        status: "new",
+        statusLabel: "งานใหม่วันนี้",
+        doneForms: 0,
+        totalForms: 4,
+        syncTime: "ยังไม่เริ่มกรอก"
+      }
+    ];
+
+    const JOB_FORMS = [
+      { code: "FM-EPS-21", title: "Service Expense", status: "done" },
+      { code: "FM-EPS-45", title: "แบบประเมินความพึงพอใจ", status: "wip" }
+    ];
+
+    const PUMP_SETS = [
+      {
+        num: 1,
+        name: "ปั๊มตัวที่ 1",
+        brand: "Eleatromoto",
+        model: "Kow125x3",
+        sn: "SN-260842-01",
+        motor: "Brookcronton 75 kW",
+        dotColor: "bg-blue-500",
+        forms: [
+          { code: "FM-EPS-23", title: "Service Report", status: "done" },
+          { code: "FM-EPS-22", title: "Check Report", status: "done" },
+          { code: "FM-EPS-31", title: "Inspection Report", status: "wip" },
+          { code: "PHOTO_REPORT", title: "Photo Report (8 รูป)", status: "done" }
+        ]
+      },
+      {
+        num: 2,
+        name: "ปั๊มตัวที่ 2",
+        brand: "VIKING",
+        model: "H4124A",
+        sn: "SN-260842-02",
+        motor: "SIEMENS 15 kW",
+        dotColor: "bg-purple-500",
+        forms: [
+          { code: "FM-EPS-23", title: "Service Report", status: "done" },
+          { code: "FM-EPS-22", title: "Check Report", status: "none" }
+        ]
+      }
+    ];
+
+    let activeGroupFilter = "ALL";
+    let activeSearchQuery = "";
+    let activePumpNum = 1;
+    let activeFormCode = "FM-EPS-22";
+
+    // ================= THEME (LIGHT / DARK MODE) =================
+    function applyTheme(mode) {
+      if (mode === "dark") {
+        document.documentElement.classList.add("dark");
+      } else {
+        document.documentElement.classList.remove("dark");
+      }
+      try { localStorage.setItem("siamraj_v2_theme", mode); } catch (_) {}
+    }
+
+    function toggleTheme() {
+      const isDark = document.documentElement.classList.contains("dark");
+      applyTheme(isDark ? "light" : "dark");
+      showDemoToast(isDark ? "สลับเป็นโหมดสว่าง (Light Mode)" : "สลับเป็นโหมดมืด (Dark Mode — ถนอมสายตาในห้องเครื่อง)");
+    }
+
+    // ================= NAVIGATION =================
+    function switchView(view) {
+      const dash = document.getElementById("viewDashboard");
+      const ws = document.getElementById("viewWorkspace");
+      const navHome = document.getElementById("navHome");
+      const navWork = document.getElementById("navWork");
+      if (view === "dashboard") {
+        dash.classList.remove("hidden");
+        ws.classList.add("hidden");
+        if (navHome) navHome.className = "py-1.5 rounded-xl flex flex-col items-center justify-center text-brand-600 dark:text-brand-400 font-bold text-[11px] cursor-pointer";
+        if (navWork) navWork.className = "py-1.5 rounded-xl flex flex-col items-center justify-center text-slate-500 dark:text-slate-400 font-semibold text-[11px] cursor-pointer";
+      } else {
+        dash.classList.add("hidden");
+        ws.classList.remove("hidden");
+        if (navHome) navHome.className = "py-1.5 rounded-xl flex flex-col items-center justify-center text-slate-500 dark:text-slate-400 font-semibold text-[11px] cursor-pointer";
+        if (navWork) navWork.className = "py-1.5 rounded-xl flex flex-col items-center justify-center text-brand-600 dark:text-brand-400 font-bold text-[11px] cursor-pointer";
+      }
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      lucide.createIcons();
+    }
+
+    function openJobWorkspace(reqNo) {
+      const job = DEMO_JOBS.find(j => j.req === reqNo) || DEMO_JOBS[0];
+      document.getElementById("wsTicketNo").innerText = job.req;
+      document.getElementById("wsGroupBadge").innerText = job.group;
+      document.getElementById("wsDetailBadge").innerText = job.detail;
+      document.getElementById("wsCustomerName").innerText = `${job.customer} • ${job.site}`;
+      const pct = Math.round((job.doneForms / Math.max(1, job.totalForms)) * 100);
+      document.getElementById("wsProgressText").innerText = `${job.doneForms} / ${job.totalForms} ใบงานพร้อมส่ง`;
+      document.getElementById("wsProgressBar").style.width = `${pct}%`;
+      renderWorkspaceNav();
+      selectForm(activeFormCode);
+      switchView("workspace");
+    }
+
+    // ================= DASHBOARD RENDERING =================
+    function filterGroup(grp, btn) {
+      activeGroupFilter = grp;
+      document.querySelectorAll(".grp-filter-btn").forEach(b => {
+        b.className = "grp-filter-btn px-3 py-1.5 rounded-xl font-semibold bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer";
+      });
+      if (btn) {
+        btn.className = "grp-filter-btn px-3 py-1.5 rounded-xl font-semibold bg-slate-900 text-white dark:bg-white dark:text-slate-900 transition cursor-pointer";
+      }
+      renderDashboardJobs();
+    }
+
+    function filterDashboardJobs(q) {
+      activeSearchQuery = (q || "").trim().toLowerCase();
+      renderDashboardJobs();
+    }
+
+    function renderDashboardJobs() {
+      const grid = document.getElementById("dashboardJobsGrid");
+      const filtered = DEMO_JOBS.filter(j => {
+        if (activeGroupFilter !== "ALL" && j.group !== activeGroupFilter) return false;
+        if (activeSearchQuery) {
+          const hay = `${j.req} ${j.customer} ${j.site} ${j.detail} ${j.pumps}`.toLowerCase();
+          if (!hay.includes(activeSearchQuery)) return false;
+        }
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        grid.innerHTML = `<div class="col-span-full rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-8 text-center text-sm text-slate-400">ไม่พบงานที่ตรงกับคำค้นหา</div>`;
+        return;
+      }
+
+      grid.innerHTML = filtered.map(j => {
+        const pct = Math.round((j.doneForms / Math.max(1, j.totalForms)) * 100);
+        const badgeStyle = j.status === "submitted"
+          ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-800"
+          : (j.status === "draft"
+            ? "bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200/80 dark:border-amber-800"
+            : "bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border-blue-200/80 dark:border-blue-800");
+        const dotColor = j.status === "submitted" ? "bg-emerald-500" : (j.status === "draft" ? "bg-amber-500" : "bg-blue-500");
+
+        return `
+          <div onclick="openJobWorkspace('${j.req}')" class="card-lift rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-brand-500/60 dark:hover:border-brand-500/60 p-5 shadow-xs hover:shadow-md cursor-pointer flex flex-col justify-between space-y-4">
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center space-x-2">
+                  <span class="font-mono text-base font-bold text-brand-600 dark:text-brand-400">${j.req}</span>
+                  <span class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">${j.group}</span>
+                </div>
+                <span class="inline-flex items-center space-x-1.5 text-[11px] font-bold px-2.5 py-1 rounded-full border ${badgeStyle}">
+                  <span class="w-1.5 h-1.5 rounded-full ${dotColor}"></span>
+                  <span>${j.statusLabel}</span>
+                </span>
+              </div>
+
+              <div>
+                <h3 class="font-bold text-sm sm:text-base text-slate-900 dark:text-white leading-snug">${j.customer}</h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">${j.site} • <span class="font-semibold text-slate-700 dark:text-slate-300">${j.detail}</span></p>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                <span class="inline-flex items-center space-x-1 bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800 px-2.5 py-1 rounded-lg">
+                  <i data-lucide="cog" class="w-3 h-3 text-slate-400"></i>
+                  <span>${j.pumps}</span>
+                </span>
+              </div>
+            </div>
+
+            <div class="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
+              <div class="flex items-center justify-between text-[11px]">
+                <span class="font-semibold text-slate-600 dark:text-slate-300">ความคืบหน้า: ${j.doneForms}/${j.totalForms} ใบงาน</span>
+                <span class="text-slate-400">${j.syncTime}</span>
+              </div>
+              <div class="w-full h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                <div class="h-full rounded-full ${pct === 100 ? 'bg-emerald-500' : 'bg-brand-600'} transition-all" style="width: ${pct}%"></div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join("");
+      lucide.createIcons();
+    }
+
+    // ================= WORKSPACE SIDEBAR & MOBILE CHIPS =================
+    function statusDotHtml(status) {
+      if (status === "done") return `<span class="w-2.5 h-2.5 rounded-full bg-emerald-500 status-dot-done shrink-0" title="กรอกครบแล้ว"></span>`;
+      if (status === "wip") return `<span class="w-2.5 h-2.5 rounded-full bg-amber-400 status-dot-wip shrink-0" title="กำลังกรอก"></span>`;
+      return `<span class="w-2.5 h-2.5 rounded-full bg-slate-300 dark:bg-slate-600 shrink-0" title="ยังไม่เริ่ม"></span>`;
+    }
+
+    function renderWorkspaceNav() {
+      const jobBox = document.getElementById("sidebarJobForms");
+      jobBox.innerHTML = JOB_FORMS.map(f => {
+        const isActive = activeFormCode === f.code;
+        return `
+          <button type="button" onclick="selectForm('${f.code}')" class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-left text-xs transition cursor-pointer ${isActive ? 'bg-brand-50 dark:bg-brand-950/50 text-brand-700 dark:text-brand-300 font-bold border border-brand-200 dark:border-brand-800/60' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60 text-slate-700 dark:text-slate-300 font-medium'}">
+            <span class="truncate">${f.title}</span>
+            ${statusDotHtml(f.status)}
+          </button>
+        `;
+      }).join("");
+
+      const pumpBox = document.getElementById("sidebarPumpGroups");
+      pumpBox.innerHTML = PUMP_SETS.map(ps => `
+        <div class="rounded-xl border ${activePumpNum === ps.num ? 'border-slate-300 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-950/60' : 'border-slate-100 dark:border-slate-800/80'} p-2 space-y-1">
+          <button type="button" onclick="selectPumpSet(${ps.num})" class="w-full flex items-center justify-between px-1.5 py-1 text-left cursor-pointer">
+            <div class="flex items-center space-x-2 min-w-0">
+              <span class="w-2.5 h-2.5 rounded-full ${ps.dotColor} shrink-0"></span>
+              <span class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">${ps.name}: ${ps.model}</span>
+            </div>
+          </button>
+          <div class="space-y-0.5 pl-1">
+            ${ps.forms.map(f => {
+              const isActive = activePumpNum === ps.num && activeFormCode === f.code;
+              return `
+                <button type="button" onclick="selectPumpSet(${ps.num}); selectForm('${f.code}')" class="w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-left text-xs transition cursor-pointer ${isActive ? 'bg-white dark:bg-slate-800 text-brand-700 dark:text-brand-300 font-bold shadow-xs border border-slate-200 dark:border-slate-700' : 'hover:bg-white/70 dark:hover:bg-slate-800/50 text-slate-600 dark:text-slate-400 font-medium'}">
+                  <span class="truncate">${f.title}</span>
+                  ${statusDotHtml(f.status)}
+                </button>
+              `;
+            }).join("")}
+          </div>
+        </div>
+      `).join("");
+
+      // Mobile Horizontal Form Chips
+      const activePs = PUMP_SETS.find(p => p.num === activePumpNum) || PUMP_SETS[0];
+      const allMobileForms = [...activePs.forms, ...JOB_FORMS];
+      document.getElementById("mobileFormChips").innerHTML = allMobileForms.map(f => {
+        const isActive = activeFormCode === f.code;
+        return `
+          <button type="button" onclick="selectForm('${f.code}')" class="px-3.5 py-2 rounded-xl text-xs flex items-center space-x-2 shrink-0 transition cursor-pointer ${isActive ? 'bg-brand-600 text-white font-bold shadow-xs' : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 font-semibold'}">
+            ${isActive ? '<span class="w-2 h-2 rounded-full bg-white"></span>' : statusDotHtml(f.status)}
+            <span>${f.title}</span>
+          </button>
+        `;
+      }).join("");
+    }
+
+    function selectPumpSet(num) {
+      activePumpNum = num;
+      const ps = PUMP_SETS.find(p => p.num === num) || PUMP_SETS[0];
+      document.getElementById("edPumpBrand").value = ps.brand;
+      document.getElementById("edPumpModel").value = ps.model;
+      document.getElementById("edPumpSn").value = ps.sn;
+      document.getElementById("edPumpMotor").value = ps.motor;
+      document.getElementById("pumpProfileDot").className = `w-3 h-3 rounded-full ${ps.dotColor} ring-4 ring-white/15`;
+      updatePumpSummary();
+
+      // Update mobile pump buttons
+      [1, 2].forEach(n => {
+        const b = document.getElementById(`mobPumpBtn${n}`);
+        if (!b) return;
+        b.className = n === num
+          ? "px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-900 text-white dark:bg-white dark:text-slate-900 flex items-center space-x-1.5 shrink-0 shadow-xs cursor-pointer"
+          : "px-3.5 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 flex items-center space-x-1.5 shrink-0 cursor-pointer";
+      });
+      renderWorkspaceNav();
+    }
+
+    function selectForm(code) {
+      activeFormCode = code;
+      document.querySelectorAll(".demo-panel").forEach(p => p.classList.add("hidden"));
+      const target = document.getElementById(`panel-${code}`);
+      if (target) target.classList.remove("hidden");
+      renderWorkspaceNav();
+      lucide.createIcons();
+    }
+
+    function togglePumpProfileEdit() {
+      const ed = document.getElementById("pumpProfileEditor");
+      const lbl = document.getElementById("btnPumpEditLabel");
+      const hidden = ed.classList.toggle("hidden");
+      lbl.innerText = hidden ? "แก้ไขข้อมูลปั๊ม" : "ซ่อนช่องแก้ไข";
+    }
+
+    function updatePumpSummary() {
+      const b = document.getElementById("edPumpBrand").value || "-";
+      const m = document.getElementById("edPumpModel").value || "-";
+      const s = document.getElementById("edPumpSn").value || "-";
+      const mt = document.getElementById("edPumpMotor").value || "-";
+      document.getElementById("pumpProfileSummary").innerText = `ปั๊มตัวที่ ${activePumpNum} • ${b} / ${m} • S/N: ${s} • Motor: ${mt}`;
+    }
+
+    // ================= RENDER INTERACTIVE DEMO WIDGETS =================
+    function initDemoWidgets() {
+      // 1. Visual Checklist Pills
+      const visualItems = [
+        "Base Plate & Foundation",
+        "Coupling & Alignment",
+        "Mechanical Seal / Packing",
+        "Bearing Temperature & Noise"
+      ];
+      document.getElementById("visualChecklistDemo").innerHTML = visualItems.map((item, i) => `
+        <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2">
+          <span class="text-xs font-semibold text-slate-800 dark:text-slate-200">${i + 1}. ${item}</span>
+          <div class="flex items-center space-x-1 shrink-0">
+            <button type="button" onclick="toggleVisBtn(this, 'ok')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-600 text-white cursor-pointer">ปกติ</button>
+            <button type="button" onclick="toggleVisBtn(this, 'ng')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 cursor-pointer">ผิดปกติ</button>
+          </div>
+        </div>
+      `).join("");
+
+      // 2. Vibration Mobile-Friendly Cards
+      const vibPoints = [
+        { name: "Motor NDE (ด้านหลังมอเตอร์)", h: "0.85", v: "0.92", a: "0.64" },
+        { name: "Motor DE (ด้านหน้ามอเตอร์)", h: "1.12", v: "1.05", a: "0.78" },
+        { name: "Pump DE (ด้านหน้าปั๊ม)", h: "1.34", v: "1.18", a: "0.90" },
+        { name: "Pump NDE (ด้านหลังปั๊ม)", h: "1.10", v: "0.96", a: "0.72" }
+      ];
+      document.getElementById("vibrationCardsDemo").innerHTML = vibPoints.map(vp => `
+        <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 space-y-2.5">
+          <div class="text-xs font-bold text-slate-800 dark:text-slate-100">${vp.name}</div>
+          <div class="grid grid-cols-3 gap-2">
+            <div>
+              <label class="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 text-center mb-1">Horizontal</label>
+              <input type="text" value="${vp.h}" onblur="autoFixZero(this)" class="w-full py-2.5 px-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-center font-mono font-bold text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500/40 focus:outline-none">
+            </div>
+            <div>
+              <label class="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 text-center mb-1">Vertical</label>
+              <input type="text" value="${vp.v}" onblur="autoFixZero(this)" class="w-full py-2.5 px-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-center font-mono font-bold text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500/40 focus:outline-none">
+            </div>
+            <div>
+              <label class="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 text-center mb-1">Axial</label>
+              <input type="text" value="${vp.a}" onblur="autoFixZero(this)" class="w-full py-2.5 px-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-center font-mono font-bold text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500/40 focus:outline-none">
+            </div>
+          </div>
+        </div>
+      `).join("");
+
+      // 3. Inspection Mobile-Friendly Cards (NO HORIZONTAL SCROLL!)
+      const inspItems = [
+        { part: "ROTOR OD (UPPER)", stdIn: '≥ 10.9250"', stdMm: "≥ 277.50 mm", inA: "277.58", inB: "277.58", fiA: "277.58", fiB: "277.58", rem: "" },
+        { part: "IDLER BUSHING ID (UPPER)", stdIn: '≤ 2.9810"', stdMm: "≤ 75.72 mm", inA: "75.72", inB: "75.72", fiA: "-", fiB: "-", rem: "ผิวขรุขระจากการกัดกร่อน แนะนำเปลี่ยนใหม่" },
+        { part: "SHAFT OD (UPPER)", stdIn: '≥ 2.4350"', stdMm: "≥ 61.85 mm", inA: "61.88", inB: "61.88", fiA: "61.88", fiB: "61.88", rem: "" }
+      ];
+      document.getElementById("inspectionCardsDemo").innerHTML = inspItems.map((it, idx) => `
+        <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="font-bold text-sm text-slate-900 dark:text-white">${idx + 1}. ${it.part}</span>
+            <div class="flex items-center space-x-1.5 text-[11px] font-mono font-bold">
+              <span class="px-2 py-0.5 rounded-lg bg-amber-100/80 dark:bg-amber-950 text-amber-800 dark:text-amber-300">${it.stdIn}</span>
+              <span class="px-2 py-0.5 rounded-lg bg-emerald-100/80 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300">${it.stdMm}</span>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div>
+              <label class="block text-[10px] font-bold text-blue-600 dark:text-blue-400 mb-1">Incoming A</label>
+              <input type="text" value="${it.inA}" onblur="autoFixZero(this)" class="w-full py-2.5 px-2 rounded-xl bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-900 text-center font-mono font-bold text-slate-900 dark:text-white">
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-blue-600 dark:text-blue-400 mb-1">Incoming B</label>
+              <input type="text" value="${it.inB}" onblur="autoFixZero(this)" class="w-full py-2.5 px-2 rounded-xl bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-900 text-center font-mono font-bold text-slate-900 dark:text-white">
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-emerald-600 dark:text-emerald-400 mb-1">Final A</label>
+              <input type="text" value="${it.fiA}" onblur="autoFixZero(this)" class="w-full py-2.5 px-2 rounded-xl bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-900 text-center font-mono font-bold text-slate-900 dark:text-white">
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-emerald-600 dark:text-emerald-400 mb-1">Final B</label>
+              <input type="text" value="${it.fiB}" onblur="autoFixZero(this)" class="w-full py-2.5 px-2 rounded-xl bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-900 text-center font-mono font-bold text-slate-900 dark:text-white">
+            </div>
+          </div>
+          <input type="text" value="${it.rem}" placeholder="หมายเหตุ (Remark)..." class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs text-slate-800 dark:text-slate-200">
+        </div>
+      `).join("");
+
+      // 4. Photo Report Cards
+      const demoPhotos = [
+        { fig: 1, tag: "ก่อนทำ", desc: "ตรวจเช็คสภาพภายนอกปั๊ม Eleatromoto ก่อนดำเนินการ Start up" },
+        { fig: 2, tag: "ระหว่างทำ", desc: "ตรวจสอบ Laser Alignment และขันแน่น Base Bolt" },
+        { fig: 3, tag: "ระหว่างทำ", desc: "วัดค่าความสั่นสะเทือนและกระแสไฟขณะเดินเครื่องทดสอบ" },
+        { fig: 4, tag: "หลังทำ", desc: "ส่งมอบงานหน้างานเรียบร้อย ปั๊มเดินเครื่องเงียบปกติ" }
+      ];
+      document.getElementById("photoCardsDemo").innerHTML = demoPhotos.map(p => `
+        <div class="rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 overflow-hidden">
+          <div class="h-36 bg-gradient-to-br from-slate-200 to-slate-300 dark:from-slate-800 dark:to-slate-900 relative flex items-center justify-center text-slate-400">
+            <i data-lucide="image" class="w-10 h-10 opacity-50"></i>
+            <span class="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-lg bg-slate-900/75 text-white text-[11px] font-bold">Figure ${p.fig} • ${p.tag}</span>
+            <div class="absolute top-2.5 right-2.5 flex items-center space-x-1">
+              <button type="button" onclick="showDemoToast('เลือกรูปใหม่เพื่อเปลี่ยนแทน Figure ${p.fig} ทันที')" class="px-2 py-1 rounded-lg bg-blue-600 text-white text-[10px] font-bold shadow-xs cursor-pointer">เปลี่ยนรูป</button>
+              <button type="button" onclick="showDemoToast('สลับลำดับรูป Figure ${p.fig}')" class="p-1 rounded-lg bg-slate-900/75 text-white cursor-pointer"><i data-lucide="arrow-left-right" class="w-3.5 h-3.5"></i></button>
+            </div>
+          </div>
+          <div class="p-3">
+            <input type="text" value="${p.desc}" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs text-slate-800 dark:text-slate-100">
+          </div>
+        </div>
+      `).join("");
+
+      // 5. Satisfaction Score Cards (Big Thumb-Friendly Buttons)
+      const satQuestions = [
+        "1. ความสุภาพ เรียบร้อย และการแต่งกายของทีมช่าง",
+        "2. ความรู้ ความชำนาญ และความรวดเร็วในการแก้ไขปัญหา",
+        "3. ความสะอาดเรียบร้อยของพื้นที่หลังปฏิบัติงาน"
+      ];
+      document.getElementById("satDemoRows").innerHTML = satQuestions.map(q => `
+        <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 space-y-2.5">
+          <div class="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100">${q}</div>
+          <div class="grid grid-cols-5 gap-1.5">
+            ${[4,3,2,1,0].map((sc, idx) => `
+              <button type="button" onclick="selectSatBtn(this)" class="sat-pill py-2.5 rounded-xl text-xs font-bold border transition cursor-pointer ${sc === 4 ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'}">
+                ${sc}
+              </button>
+            `).join("")}
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function toggleVisBtn(btn, type) {
+      const parent = btn.parentElement;
+      const btns = parent.querySelectorAll("button");
+      btns.forEach(b => {
+        b.className = "px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 cursor-pointer";
+      });
+      btn.className = type === "ok"
+        ? "px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-600 text-white cursor-pointer"
+        : "px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-rose-600 text-white cursor-pointer";
+    }
+
+    function selectSatBtn(btn) {
+      const parent = btn.parentElement;
+      parent.querySelectorAll("button").forEach(b => {
+        b.className = "sat-pill py-2.5 rounded-xl text-xs font-bold border transition cursor-pointer bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800";
+      });
+      btn.className = "sat-pill py-2.5 rounded-xl text-xs font-bold border transition cursor-pointer bg-emerald-600 text-white border-emerald-600 shadow-xs";
+    }
+
+    function autoFixZero(el) {
+      const s = (el.value || "").trim();
+      const m = s.match(/^([+-]?)\.(\d+)\.?$/);
+      if (m) el.value = `${m[1]}0.${m[2]}`;
+    }
+
+    // ================= MODALS & FEEDBACK =================
+    function openExportModal() {
+      document.getElementById("modalDemoExport").classList.remove("hidden");
+      lucide.createIcons();
+    }
+    function closeExportModal() {
+      document.getElementById("modalDemoExport").classList.add("hidden");
+    }
+    function openSignModeModal() {
+      document.getElementById("modalSignMode").classList.remove("hidden");
+      lucide.createIcons();
+    }
+    function closeSignModeModal() {
+      document.getElementById("modalSignMode").classList.add("hidden");
+    }
+
+    function simulateCloudSync() {
+      const dot = document.getElementById("syncDot");
+      const t = document.getElementById("syncText");
+      const ts = document.getElementById("syncTextShort");
+      dot.className = "w-2 h-2 rounded-full bg-amber-400 animate-ping";
+      if (t) t.innerText = "กำลังซิงค์ข้อมูล...";
+      if (ts) ts.innerText = "ซิงค์...";
+      setTimeout(() => {
+        const now = new Date();
+        const hm = now.toTimeString().slice(0, 5);
+        dot.className = "w-2 h-2 rounded-full bg-emerald-500 animate-pulse";
+        if (t) t.innerText = `ซิงค์คลาวด์แล้ว • ${hm}`;
+        if (ts) ts.innerText = "ซิงค์แล้ว";
+        showDemoToast(`ซิงค์ข้อมูลล่าสุดสำเร็จ (${hm})`);
+      }, 650);
+    }
+
+    function simulateCloudUpload() {
+      showDemoToast("เวอร์ชันทดลอง: ปุ่มนี้จะรวม PDF ครบทุกใบและอัปโหลดขึ้น Google Drive โดยตรง");
+    }
+
+    let _toastTimer = null;
+    function showDemoToast(msg) {
+      const el = document.getElementById("demoToast");
+      document.getElementById("demoToastText").innerText = msg;
+      el.classList.remove("hidden");
+      lucide.createIcons();
+      if (_toastTimer) clearTimeout(_toastTimer);
+      _toastTimer = setTimeout(() => el.classList.add("hidden"), 3200);
+    }
+
+    // ================= BOOT =================
+    document.addEventListener("DOMContentLoaded", () => {
+      try {
+        const savedTheme = localStorage.getItem("siamraj_v2_theme");
+        if (savedTheme === "dark") applyTheme("dark");
+      } catch (_) {}
+      renderDashboardJobs();
+      initDemoWidgets();
+      renderWorkspaceNav();
+      lucide.createIcons();
+    });
+  </script>
+</body>
+</html>

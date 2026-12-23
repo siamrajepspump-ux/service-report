@@ -931,25 +931,25 @@ const TECH_FIELD_CONFIG = [
   {
     id: "insp_approve_incoming",
     placeholder: "➕ เลือกผู้อนุมัติรับเข้า (Service Engineer / Senior Tech)...",
-    allowedRoles: ["Assist. Manager", "Manager", "Engineer", "Senior Technician"],
+    allowedRoles: ["Engineer", "Senior Technician"],
     isApprover: true
   },
   {
     id: "insp_approve_final",
     placeholder: "➕ เลือกผู้อนุมัติส่งมอบ (Service Engineer / Senior Tech)...",
-    allowedRoles: ["Assist. Manager", "Manager", "Engineer", "Senior Technician"],
+    allowedRoles: ["Engineer", "Senior Technician"],
     isApprover: true
   },
   {
     id: "parts_incoming_approve",
     placeholder: "➕ เลือกผู้อนุมัติ (Service Engineer / Senior Tech)...",
-    allowedRoles: ["Assist. Manager", "Manager", "Engineer", "Senior Technician"],
+    allowedRoles: ["Engineer", "Senior Technician"],
     isApprover: true
   },
   {
     id: "parts_final_approve",
     placeholder: "➕ เลือกผู้อนุมัติ (Service Engineer / Senior Tech)...",
-    allowedRoles: ["Assist. Manager", "Manager", "Engineer", "Senior Technician"],
+    allowedRoles: ["Engineer", "Senior Technician"],
     isApprover: true
   }
 ];
@@ -1074,7 +1074,7 @@ function refreshTechDropdownOptions() {
     };
 
     const groups = isApprover ? {
-      "ผู้อนุมัติ (Management / Service Engineer)": [],
+      "Service Engineer": [],
       "Senior Technician": []
     } : allowedRoles ? {
       "ผู้จัดการ / ผช. ผจก. (Management)": [],
@@ -1096,7 +1096,7 @@ function refreshTechDropdownOptions() {
       } else if (pos.includes("Technician")) {
         groups["Technician"]?.push(item);
       } else if (isApprover) {
-        groups["ผู้อนุมัติ (Management / Service Engineer)"]?.push(item);
+        groups["Service Engineer"]?.push(item);
       } else if (allowedRoles) {
         if (pos.toLowerCase().includes("manager")) {
           groups["ผู้จัดการ / ผช. ผจก. (Management)"]?.push(item);
@@ -1108,10 +1108,9 @@ function refreshTechDropdownOptions() {
       }
     });
 
-    if (isApprover && groups["ผู้อนุมัติ (Management / Service Engineer)"]) {
-      // Prioritize Paisan Sangawong (Assist. Manager) and สนั่น (Engineer) at the very top
-      groups["ผู้อนุมัติ (Management / Service Engineer)"].sort((a, b) => {
-        const prio = { "Paisan Sangawong": 1, "ไพศาล": 1, "สนั่น": 2, "รณพร": 3 };
+    if (isApprover && groups["Service Engineer"]) {
+      groups["Service Engineer"].sort((a, b) => {
+        const prio = { "สนั่น": 1, "รณพร": 2 };
         return (prio[a.name] || 99) - (prio[b.name] || 99);
       });
     }

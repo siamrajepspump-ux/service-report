@@ -2559,6 +2559,8 @@ function applyPackageViewMode() {
 
     "panel-PHOTO_REPORT",
 
+    "panel-FM-EPS-33",
+
     "panel-FM-EPS-45"
 
   ];

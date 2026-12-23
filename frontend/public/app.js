@@ -2642,7 +2642,7 @@ function applyPackageViewMode() {
 
   if (sigPanel) {
 
-    if (activeInst.code === "FM-EPS-23" || activeInst.code === "FM-EPS-22" || activeInst.code === "FM-EPS-21") {
+    if (activeInst.code === "FM-EPS-23" || activeInst.code === "FM-EPS-22") {
 
       sigPanel.classList.remove("hidden");
 

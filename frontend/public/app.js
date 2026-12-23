@@ -8716,7 +8716,18 @@ function renderBomPartsTable(filterText = "") {
 
   const q = (filterText || "").trim().toLowerCase();
 
-  const filtered = state.bomPartsCatalog.filter(p => {
+  // Hide empty-description sub-rows (e.g. Viking alternate-material rows whose desc is blank/"-")
+  const validParts = state.bomPartsCatalog.filter(p => {
+    const d = String(p.desc || p.description || "").trim();
+    return d.length > 0 && d !== "-";
+  });
+
+  const countBadge = document.getElementById("lblBomPartsCountBadge");
+  if (countBadge && !q) {
+    countBadge.innerText = `${validParts.length} รายการ`;
+  }
+
+  const filtered = validParts.filter(p => {
 
     if (!q) return true;
 

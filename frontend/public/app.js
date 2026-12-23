@@ -5802,6 +5802,8 @@ function skipToManualForm() {
   document.getElementById("bannerTicketNo").innerText = "MANUAL";
 
   document.getElementById("bannerCustomer").innerText = "งานสร้างใหม่แบบกำหนดเอง (Manual Draft)";
+  const manualDetailWrap = document.getElementById("bannerDetailWrap");
+  if (manualDetailWrap) manualDetailWrap.classList.add("hidden");
 
   document.getElementById("sr_request_no").focus();
 
@@ -6280,6 +6282,19 @@ async function selectTicket(ticketNo) {
 
       document.getElementById("bannerSite").innerText = siteVal;
 
+    }
+
+    const bannerDetailWrap = document.getElementById("bannerDetailWrap");
+    const bannerDetailEl = document.getElementById("bannerDetail");
+    const detailVal = String(t.Detail || t["Detail of work"] || t.ProblemDetail || "").trim();
+    if (bannerDetailWrap && bannerDetailEl) {
+      if (detailVal && detailVal !== "-") {
+        bannerDetailEl.innerText = detailVal;
+        bannerDetailWrap.classList.remove("hidden");
+      } else {
+        bannerDetailEl.innerText = "-";
+        bannerDetailWrap.classList.add("hidden");
+      }
     }
 
     const bannerModelEl = document.getElementById("bannerModel");

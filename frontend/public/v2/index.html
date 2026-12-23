@@ -801,30 +801,6 @@
 
 
 
-          <!-- FM-EPS-45 -->
-
-          <div onclick="addFormToPackage('FM-EPS-45')" class="p-4 bg-slate-50 hover:bg-teal-50/70 border border-slate-200 hover:border-teal-400 rounded-xl transition cursor-pointer group shadow-sm flex flex-col justify-between">
-
-            <div>
-
-              <div class="flex items-center justify-between mb-2">
-
-                <span class="bg-teal-600 text-white text-xs font-bold px-2 py-0.5 rounded">FM-EPS-45</span>
-
-                <span class="text-[11px] text-teal-600 font-semibold group-hover:underline">+ เลือกใบนี้</span>
-
-              </div>
-
-              <h4 class="font-bold text-xs sm:text-sm text-slate-800 group-hover:text-teal-700">แบบประเมินความพึงพอใจ</h4>
-
-              <p class="text-[11px] text-slate-500 mt-1 leading-relaxed">Customer Satisfaction 5 หัวข้อประเมิน พร้อมข้อเสนอแนะ</p>
-
-            </div>
-
-          </div>
-
-
-
           <!-- PHOTO_REPORT -->
 
           <div onclick="addFormToPackage('PHOTO_REPORT')" class="p-4 bg-slate-50 hover:bg-purple-50/70 border border-slate-200 hover:border-purple-400 rounded-xl transition cursor-pointer group shadow-sm flex flex-col justify-between">
@@ -4143,9 +4119,9 @@
 
           <div>
 
-            <h3 class="font-bold text-sm sm:text-lg">เลือกใบงานที่ต้องการเพิ่ม (Add Form)</h3>
+            <h3 class="font-bold text-sm sm:text-lg">เลือกใบงานเทคนิคสำหรับชุดปั๊มนี้ (Add Form)</h3>
 
-            <p class="text-[11px] sm:text-xs text-slate-300">เลือกเพิ่มใบงาน ISO ชนิดใดก็ได้ และเพิ่มซ้ำหลายใบได้ (เช่น Photo Report หรือ Inspection หลายชุด)</p>
+            <p class="text-[11px] sm:text-xs text-slate-300">เพิ่มใบงานสำหรับชุดปั๊มที่เลือก (ส่วน Service Expense และแบบประเมินความพึงพอใจ กดเปิดได้ที่แถบ "เอกสารรวม" ด้านบน)</p>
 
           </div>
 
@@ -4166,29 +4142,6 @@
       <div class="p-3.5 sm:p-6 overflow-y-auto space-y-3 sm:space-y-4 flex-1 bg-slate-50 touch-scroll">
 
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-
-          
-
-          <!-- Card 0: FM-EPS-21 -->
-          <div onclick="addFormToPackage('FM-EPS-21')" class="cursor-pointer bg-white rounded-xl border-2 border-slate-200 hover:border-amber-500 hover:shadow-lg transition p-4 flex flex-col justify-between group">
-            <div>
-              <div class="flex items-center justify-between mb-2">
-                <span class="bg-amber-600 text-white text-xs font-bold px-2.5 py-0.5 rounded">FM-EPS-21</span>
-                <span id="badge-count-FM-EPS-21" class="text-[11px] font-semibold text-slate-400">0 ใบ</span>
-              </div>
-              <h4 class="font-bold text-slate-800 text-sm mb-1 group-hover:text-amber-700 transition">Service Expense</h4>
-              <p class="text-xs text-slate-500 leading-relaxed">
-                สรุปค่าใช้จ่ายหน้างาน (แรงงาน, ทางด่วน, น้ำมัน, อุปกรณ์, เบี้ยเลี้ยง, ที่พัก), สรุปเวลาทำงาน-เดินทาง, ระยะทาง, จำนวนช่าง, เบิกจ่าย Charge to, และผลงาน
-              </p>
-            </div>
-            <div class="mt-4 pt-3 border-t flex items-center justify-between">
-              <span class="text-[11px] text-slate-400 font-medium">ปิดงานบริการ</span>
-              <button type="button" onclick="event.stopPropagation(); addFormToPackage('FM-EPS-21')" class="bg-amber-50 hover:bg-amber-600 hover:text-white text-amber-700 font-bold px-3 py-1.5 rounded-lg text-xs flex items-center space-x-1 transition border border-amber-200">
-                <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-                <span>+ เพิ่มใบนี้</span>
-              </button>
-            </div>
-          </div>
 
           <!-- Card 1: FM-EPS-23 -->
 
@@ -4397,50 +4350,6 @@
             </div>
 
           </div>
-
-
-
-          <!-- Card 6: FM-EPS-45 -->
-
-          <div onclick="addFormToPackage('FM-EPS-45')" class="cursor-pointer bg-white rounded-xl border-2 border-slate-200 hover:border-rose-500 hover:shadow-lg transition p-4 flex flex-col justify-between group">
-
-            <div>
-
-              <div class="flex items-center justify-between mb-2">
-
-                <span class="bg-rose-600 text-white text-xs font-bold px-2.5 py-0.5 rounded">FM-EPS-45</span>
-
-                <span id="badge-count-FM-EPS-45" class="text-[11px] font-semibold text-slate-400">ยังไม่มีในชุด</span>
-
-              </div>
-
-              <h4 class="font-bold text-slate-800 text-sm mb-1 group-hover:text-rose-700 transition">แบบประเมินความพึงพอใจ</h4>
-
-              <p class="text-xs text-slate-500 leading-relaxed">
-
-                แบบประเมินระดับความพึงพอใจ 5 ด้าน (1-5 คะแนน) และข้อเสนอแนะเพื่อพัฒนาบริการ ให้ลูกค้าลงนามประเมิน
-
-              </p>
-
-            </div>
-
-            <div class="mt-4 pt-3 border-t flex items-center justify-between">
-
-              <span class="text-[11px] text-slate-400 font-medium">แบบประเมิน ISO</span>
-
-              <button type="button" onclick="event.stopPropagation(); addFormToPackage('FM-EPS-45')" class="bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-700 font-bold px-3 py-1.5 rounded-lg text-xs flex items-center space-x-1 transition border border-rose-200">
-
-                <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-
-                <span>+ เพิ่มใบนี้</span>
-
-              </button>
-
-            </div>
-
-          </div>
-
-
 
         </div>
 

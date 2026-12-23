@@ -94,9 +94,55 @@
     }
   }
 
+  function hookBomPopupModal() {
+    const bomModal = document.getElementById("bomPartsCatalogCard");
+    if (!bomModal) return;
+
+    const updateSelectedCount = () => {
+      const cntEl = document.getElementById("v2BomSelectedCount");
+      if (cntEl && window.state && Array.isArray(window.state.parts)) {
+        cntEl.innerText = String(window.state.parts.length);
+      }
+    };
+
+    const syncBodyScrollLock = () => {
+      const isOpen = !bomModal.classList.contains("hidden");
+      document.body.style.overflow = isOpen ? "hidden" : "";
+      if (isOpen) {
+        updateSelectedCount();
+        if (typeof window.initIcons === "function") {
+          setTimeout(() => window.initIcons(), 50);
+        }
+      }
+    };
+
+    const obs = new MutationObserver(syncBodyScrollLock);
+    obs.observe(bomModal, { attributes: true, attributeFilter: ["class"] });
+
+    // Keep selected count in sync whenever parts table updates
+    if (typeof window.renderPartsTable === "function") {
+      const origRenderParts = window.renderPartsTable;
+      window.renderPartsTable = function (...args) {
+        const res = origRenderParts.apply(this, args);
+        updateSelectedCount();
+        return res;
+      };
+    }
+
+    // Close on Escape key for PC convenience
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape" && !bomModal.classList.contains("hidden")) {
+        if (typeof window.closeBomCatalogCard === "function") {
+          window.closeBomCatalogCard();
+        }
+      }
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
     refreshV2CustomerSummary();
     hookTicketSelectionForAutoCollapse();
+    hookBomPopupModal();
     if (typeof window.initIcons === "function") {
       setTimeout(() => window.initIcons(), 150);
     }

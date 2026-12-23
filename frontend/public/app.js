@@ -8770,7 +8770,7 @@ function renderBomPartsTable(filterText = "") {
 
     const qty = item.qty || 1;
 
-    const fullDesc = mat ? `${desc} (${mat})` : desc;
+    const fullDesc = (desc && desc !== "-") ? desc : mat;
 
     const isAdded = state.parts.some(p => {
 
@@ -8780,7 +8780,8 @@ function renderBomPartsTable(filterText = "") {
 
       }
 
-      return p.description && p.description.trim() === fullDesc.trim();
+      const pd = (p.description || "").trim();
+      return pd && (pd === fullDesc.trim() || pd === (mat ? `${desc} (${mat})` : desc).trim());
 
     });
 

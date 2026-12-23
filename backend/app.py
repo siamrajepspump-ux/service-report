@@ -1964,6 +1964,362 @@ def list_reports(response: Response):
     return reports
 
 
+def _extract_job_key(text: Any) -> str:
+    """
+    Normalize a Job No. from free text (e.g. 'ถอดตรวจเช็ค Job 1/69', 'ประกอบซ่อม Job 01-69', '215-69')
+    into a canonical comparable key like '1/69' or '215/69'. Returns '' if none found.
+    """
+    import re
+    s = str(text or "").strip()
+    if not s:
+        return ""
+    m = re.search(r"job\.?\s*[:#\-]?\s*0*(\d{1,5})\s*[/\-]\s*(\d{2,4})", s, flags=re.IGNORECASE)
+    if not m:
+        m = re.match(r"^\s*0*(\d{1,5})\s*[/\-]\s*(\d{2,4})\s*$", s)
+    if m:
+        num = str(int(m.group(1)))
+        yr = m.group(2)
+        return f"{num}/{yr}"
+    return ""
+
+
+def _load_ticket_saved_json(ticket_no: str, allow_cloud: bool = True) -> Optional[Dict[str, Any]]:
+    """Loads the newest saved JSON (_draft.json or _submitted.json) for a ticket from local disk or Google Drive."""
+    ticket = str(ticket_no or "").strip()
+    if not ticket:
+        return None
+    draft_path = os.path.join(REPORTS_DIR, f"{ticket}_draft.json")
+    sub_path = os.path.join(REPORTS_DIR, f"{ticket}_submitted.json")
+    cands = []
+    for p in (draft_path, sub_path):
+        if os.path.exists(p):
+            try:
+                with open(p, "r", encoding="utf-8") as f:
+                    d = json.load(f)
+                if isinstance(d, dict):
+                    ts = _normalize_iso_utc(d.get("_updated_at") or d.get("_submitted_at") or "")
+                    cands.append((ts, os.path.getmtime(p), d))
+            except Exception:
+                pass
+    if cands:
+        cands.sort(key=lambda item: (item[0] or "", item[1]), reverse=True)
+        return cands[0][2]
+
+    if allow_cloud:
+        try:
+            cfg = gas_sync.get_gas_config()
+            if cfg.get("enabled") and cfg.get("webapp_url"):
+                resp = requests.get(f"{cfg['webapp_url']}?action=get_draft&ticket_no={ticket}", timeout=12, allow_redirects=True)
+                if resp.status_code == 200:
+                    gas_data = resp.json()
+                    if isinstance(gas_data, dict) and gas_data.get("ok") is not False and (
+                        gas_data.get("request_no") or gas_data.get("ticket_no") or gas_data.get("customer") or gas_data.get("form_instances")
+                    ):
+                        os.makedirs(REPORTS_DIR, exist_ok=True)
+                        with open(draft_path, "w", encoding="utf-8") as f:
+                            json.dump(gas_data, f, ensure_ascii=False, indent=2)
+                        return gas_data
+        except Exception as ge:
+            print(f"[DisassemblyLookup] Cloud draft fetch notice for {ticket}: {ge}")
+    return None
+
+
+def _extract_job_keys_from_report_data(data: Dict[str, Any], crm_detail: str = "") -> List[str]:
+    keys: List[str] = []
+    def _add(v):
+        k = _extract_job_key(v)
+        if k and k not in keys:
+            keys.append(k)
+
+    _add(crm_detail)
+    _add(data.get("job_detail"))
+    _add(data.get("parts_job_no"))
+    _add(data.get("job_no"))
+    _add(data.get("photo_job"))
+    _add(data.get("del_job_no"))
+
+    insts = data.get("form_instances") or data.get("package_instances") or []
+    if isinstance(insts, list):
+        for inst in insts:
+            if not isinstance(inst, dict):
+                continue
+            idict = inst.get("data") if isinstance(inst.get("data"), dict) else {}
+            for kname in ("parts_job_no", "job_no", "job", "photo_job", "del_job_no"):
+                _add(idict.get(kname))
+    return keys
+
+
+def _build_disassembly_carryover(source_ticket: str, data: Dict[str, Any], crm_info: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Extracts FM-EPS-25 + FM-EPS-31 + Pump Profile from a Disassembly ticket ready for Final assembly carry-over."""
+    crm_info = crm_info or {}
+    insts = data.get("form_instances") or data.get("package_instances") or []
+    if not isinstance(insts, list):
+        insts = []
+
+    fm25_inst = next((i for i in insts if isinstance(i, dict) and i.get("code") == "FM-EPS-25"), None)
+    fm31_inst = next((i for i in insts if isinstance(i, dict) and i.get("code") == "FM-EPS-31"), None)
+
+    raw_25 = dict(fm25_inst.get("data") or {}) if fm25_inst else {}
+    raw_31 = dict(fm31_inst.get("data") or {}) if fm31_inst else {}
+
+    # Fallback to legacy top-level fields if saved before form_instances
+    if not raw_25 and isinstance(data.get("parts"), list) and len(data["parts"]) > 0:
+        raw_25 = {
+            "parts": data.get("parts") or [],
+            "parts_job_no": data.get("parts_job_no") or data.get("job_no") or "",
+            "parts_customer": data.get("parts_customer") or data.get("customer") or "",
+            "parts_brand": data.get("parts_brand") or data.get("pump_brand") or "",
+            "parts_sheet_model": data.get("parts_sheet_model") or data.get("pump_model") or "",
+            "parts_sheet_serial": data.get("parts_sheet_serial") or data.get("serial_no") or "",
+            "parts_incoming_report": data.get("parts_incoming_report") or data.get("test_pump_note") or "",
+            "parts_incoming_req_no": data.get("parts_incoming_req_no") or source_ticket,
+            "parts_incoming_tech": data.get("parts_incoming_tech") or data.get("serviced_by") or "",
+            "parts_incoming_date": data.get("parts_incoming_date") or data.get("serviced_date") or "",
+            "parts_incoming_approve": data.get("parts_incoming_approve") or "",
+            "parts_incoming_approve_date": data.get("parts_incoming_approve_date") or "",
+        }
+    if not raw_31 and isinstance(data.get("measurements"), list) and len(data["measurements"]) > 0:
+        raw_31 = {
+            "measurements": data.get("measurements") or [],
+            "sheet_brand": data.get("sheet_brand") or data.get("pump_brand") or "",
+            "sheet_model": data.get("sheet_model") or data.get("pump_model") or "",
+            "sheet_serial": data.get("sheet_serial") or data.get("serial_no") or "",
+            "measuring_with": data.get("measuring_with") or "Vernier Caliper",
+            "insp_incoming_req_no": data.get("insp_incoming_req_no") or source_ticket,
+            "insp_tech_incoming": data.get("insp_tech_incoming") or data.get("serviced_by") or "",
+            "insp_incoming_date": data.get("insp_incoming_date") or data.get("serviced_date") or "",
+            "insp_approve_incoming": data.get("insp_approve_incoming") or "",
+            "insp_approve_incoming_date": data.get("insp_approve_incoming_date") or "",
+        }
+
+    # Resolve canonical pump profile from pump_sets[0] -> FM-EPS-25 -> FM-EPS-31 -> root
+    ps0 = {}
+    if isinstance(data.get("pump_sets"), list) and len(data["pump_sets"]) > 0 and isinstance(data["pump_sets"][0], dict):
+        ps0 = data["pump_sets"][0]
+
+    def _pick(*vals):
+        for v in vals:
+            s = str(v or "").strip()
+            if s and s not in ("-", "nan", "none", "None"):
+                return s
+        return ""
+
+    pump_profile = {
+        "pump_brand": _pick(ps0.get("pump_brand"), raw_31.get("sheet_brand"), raw_31.get("pump_brand"), raw_25.get("parts_brand_custom"), raw_25.get("pump_brand"), data.get("pump_brand")),
+        "pump_model": _pick(ps0.get("pump_model"), raw_31.get("sheet_model"), raw_31.get("pump_model"), raw_25.get("parts_sheet_model"), raw_25.get("sheet_model"), data.get("pump_model")),
+        "serial_no": _pick(ps0.get("serial_no"), raw_31.get("sheet_serial"), raw_31.get("serial_no"), raw_25.get("parts_sheet_serial"), raw_25.get("sheet_serial"), data.get("serial_no")),
+        "pump_code": _pick(ps0.get("pump_code"), raw_31.get("sheet_code"), raw_25.get("sheet_code"), data.get("pump_code")),
+        "motor_brand": _pick(ps0.get("motor_brand"), data.get("motor_brand")),
+        "motor_kw": _pick(ps0.get("motor_kw"), data.get("motor_kw")),
+        "motor_rpm": _pick(ps0.get("motor_rpm"), data.get("motor_rpm")),
+        "motor_max_amp": _pick(ps0.get("motor_max_amp"), data.get("motor_max_amp")),
+        "gear_brand": _pick(ps0.get("gear_brand"), data.get("gear_brand")),
+        "gear_ratio": _pick(ps0.get("gear_ratio"), data.get("gear_ratio")),
+        "gear_model": _pick(ps0.get("gear_model"), data.get("gear_model")),
+        "gear_serial": _pick(ps0.get("gear_serial"), data.get("gear_serial")),
+    }
+
+    crm_detail = str(crm_info.get("Detail") or data.get("job_detail") or "").strip()
+    job_keys = _extract_job_keys_from_report_data(data, crm_detail)
+    canonical_job = job_keys[0] if job_keys else _pick(raw_25.get("parts_job_no"), data.get("parts_job_no"), data.get("job_no"))
+
+    # Sanitize FM-EPS-25 for Final Carry-Over: preserve ALL Incoming data, clear Final fields
+    fm25_clean = None
+    if raw_25:
+        fm25_clean = dict(raw_25)
+        parts_list = []
+        for p in (raw_25.get("parts") or []):
+            if isinstance(p, dict):
+                cp = dict(p)
+                cp["nr_status"] = ""  # Fresh N/R selection for assembly!
+                parts_list.append(cp)
+        fm25_clean["parts"] = parts_list
+        if not _pick(fm25_clean.get("parts_job_no")) and canonical_job:
+            fm25_clean["parts_job_no"] = canonical_job
+        if not _pick(fm25_clean.get("parts_incoming_req_no")):
+            fm25_clean["parts_incoming_req_no"] = source_ticket
+        for fk in ("parts_final_report", "parts_final_req_no", "parts_final_tech", "parts_final_date", "parts_final_approve", "parts_final_approve_date"):
+            fm25_clean[fk] = ""
+
+    # Sanitize FM-EPS-31 for Final Carry-Over: preserve ALL Incoming measurements & Incoming sign-off, clear Final fields
+    fm31_clean = None
+    if raw_31:
+        fm31_clean = dict(raw_31)
+        clean_meas = []
+        for mrow in (raw_31.get("measurements") or []):
+            if isinstance(mrow, dict):
+                cm = dict(mrow)
+                cm["final_a"] = "-"
+                cm["final_b"] = "-"
+                clean_meas.append(cm)
+        if clean_meas:
+            fm31_clean["measurements"] = clean_meas
+        if not _pick(fm31_clean.get("insp_incoming_req_no")):
+            fm31_clean["insp_incoming_req_no"] = source_ticket
+        for fk in ("insp_final_req_no", "insp_tech_final", "insp_final_date", "insp_approve_final", "insp_approve_final_date"):
+            fm31_clean[fk] = ""
+
+    return {
+        "source_ticket_no": source_ticket,
+        "source_customer": _pick(data.get("customer"), crm_info.get("Customer"), raw_25.get("parts_customer")) or "-",
+        "source_detail": crm_detail or "-",
+        "job_no": canonical_job or "",
+        "source_updated_at": data.get("_updated_at") or data.get("_submitted_at") or "",
+        "pump_profile": pump_profile,
+        "has_fm25": fm25_clean is not None,
+        "has_fm31": fm31_clean is not None,
+        "parts_count": len(fm25_clean.get("parts") or []) if fm25_clean else 0,
+        "insp_rows_count": len(fm31_clean.get("measurements") or []) if fm31_clean else 0,
+        "fm25_data": fm25_clean,
+        "fm31_data": fm31_clean,
+    }
+
+
+@app.get("/api/reports/lookup-disassembly")
+def lookup_disassembly_report(
+    job_no: str = "",
+    detail: str = "",
+    exclude_ticket: str = "",
+    customer: str = "",
+    response: Response = None,
+):
+    """
+    Finds the original Disassembly (ถอดตรวจเช็ค) report matching a Job No. (e.g. '1/69' or '1-69')
+    or direct Request No. (e.g. '260001'), and returns FM-EPS-25 + FM-EPS-31 + Pump Profile
+    ready to carry over into an Assembly (ประกอบซ่อม / ประกอบคืน) ticket for filling Final fields.
+    """
+    if response is not None:
+        response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+
+    q_raw = str(job_no or "").strip()
+    ex_ticket = str(exclude_ticket or "").strip()
+    cust_hint = str(customer or "").strip().lower()
+
+    # Build quick CRM lookup map by RequestNo / TicketNo
+    crm_by_req: Dict[str, Dict[str, Any]] = {}
+    for t in crm_cache:
+        rno = str(t.get("RequestNo") or t.get("TicketNo") or "").strip()
+        if rno:
+            crm_by_req[rno] = t
+
+    # Case 1: Direct Request No. lookup (e.g. user typed '260001' with no '/' or '-')
+    target_job_key = _extract_job_key(q_raw) or _extract_job_key(detail)
+    if q_raw and not target_job_key and q_raw != ex_ticket:
+        direct_data = _load_ticket_saved_json(q_raw, allow_cloud=True)
+        if direct_data:
+            carried = _build_disassembly_carryover(q_raw, direct_data, crm_by_req.get(q_raw))
+            if carried["has_fm25"] or carried["has_fm31"]:
+                return {"ok": True, "found": True, "match_type": "request_no", "match": carried, "candidates": [carried]}
+            return {
+                "ok": True,
+                "found": False,
+                "reason": f"พบเลขงาน {q_raw} แต่ยังไม่มีใบรายการเปลี่ยนชิ้นส่วน (FM-EPS-25) หรือ Inspection (FM-EPS-31) ในใบงานนี้ครับ",
+            }
+        return {"ok": True, "found": False, "reason": f"ไม่พบข้อมูลที่บันทึกไว้ของเลขงาน {q_raw} ครับ"}
+
+    if not target_job_key:
+        return {"ok": True, "found": False, "reason": "กรุณาระบุเลข Job (เช่น 1/69 หรือ 1-69) หรือเลข Request งานถอดตรวจเช็คเดิมครับ"}
+
+    # Case 2: Job No. lookup across Local Reports + CRM Cache + GAS Cloud Reports
+    candidate_tickets: List[Tuple[int, str, Optional[Dict[str, Any]]]] = []
+    seen_tickets = set()
+
+    def _score_candidate(t_no: str, t_detail: str, t_cust: str, has_25: bool, has_31: bool) -> int:
+        score = 0
+        dl = (t_detail or "").lower()
+        if "ถอด" in dl or "ตรวจเช็ค" in dl or "incoming" in dl:
+            score += 50
+        if "ประกอบ" in dl:
+            score -= 40
+        if cust_hint and t_cust and (cust_hint[:10] in t_cust.lower() or t_cust.lower()[:10] in cust_hint):
+            score += 25
+        if has_25:
+            score += 15
+        if has_31:
+            score += 15
+        return score
+
+    # 2A. Scan local saved reports first (instant, catches even jobs where CRM Detail doesn't yet include Job No.)
+    if os.path.exists(REPORTS_DIR):
+        local_tickets = set()
+        for fn in os.listdir(REPORTS_DIR):
+            if fn.endswith("_submitted.json"):
+                local_tickets.add(fn[:-15])
+            elif fn.endswith("_draft.json"):
+                local_tickets.add(fn[:-11])
+        for t_no in sorted(local_tickets):
+            if not t_no or t_no == ex_ticket:
+                continue
+            d = _load_ticket_saved_json(t_no, allow_cloud=False)
+            if not d:
+                continue
+            c_info = crm_by_req.get(t_no, {})
+            keys = _extract_job_keys_from_report_data(d, str(c_info.get("Detail") or ""))
+            if target_job_key in keys:
+                carried = _build_disassembly_carryover(t_no, d, c_info)
+                if carried["has_fm25"] or carried["has_fm31"]:
+                    sc = _score_candidate(t_no, carried["source_detail"], carried["source_customer"], carried["has_fm25"], carried["has_fm31"])
+                    candidate_tickets.append((sc, t_no, carried))
+                    seen_tickets.add(t_no)
+
+    # 2B. Scan CRM Cache for any tickets matching target_job_key that aren't on local Render disk yet -> hydrate from GAS!
+    crm_matching_reqs: List[Tuple[int, str]] = []
+    for rno, t_crm in crm_by_req.items():
+        if not rno or rno == ex_ticket or rno in seen_tickets:
+            continue
+        det = str(t_crm.get("Detail") or "")
+        if _extract_job_key(det) == target_job_key:
+            sc = _score_candidate(rno, det, str(t_crm.get("Customer") or ""), True, True)
+            crm_matching_reqs.append((sc, rno))
+
+    # Also check GAS reports list in case a job was saved on cloud without CRM match
+    try:
+        cloud_info = gas_sync.list_reports_from_gas()
+        for cr in cloud_info.get("reports", []):
+            rno = str(cr.get("ticket_no") or "").strip()
+            if not rno or rno == ex_ticket or rno in seen_tickets:
+                continue
+            det = str(cr.get("job_detail") or cr.get("detail") or "")
+            if _extract_job_key(det) == target_job_key:
+                if all(x[1] != rno for x in crm_matching_reqs):
+                    sc = _score_candidate(rno, det, str(cr.get("customer") or ""), True, True)
+                    crm_matching_reqs.append((sc, rno))
+    except Exception:
+        pass
+
+    crm_matching_reqs.sort(key=lambda x: (-x[0], x[1]))
+    for _, rno in crm_matching_reqs[:5]:
+        d = _load_ticket_saved_json(rno, allow_cloud=True)
+        if not d:
+            continue
+        carried = _build_disassembly_carryover(rno, d, crm_by_req.get(rno))
+        if carried["has_fm25"] or carried["has_fm31"]:
+            sc = _score_candidate(rno, carried["source_detail"], carried["source_customer"], carried["has_fm25"], carried["has_fm31"])
+            candidate_tickets.append((sc, rno, carried))
+            seen_tickets.add(rno)
+
+    if not candidate_tickets:
+        return {
+            "ok": True,
+            "found": False,
+            "job_no": target_job_key,
+            "reason": f"ไม่พบงานถอดตรวจเช็คที่มี FM-EPS-25 / FM-EPS-31 สำหรับ Job {target_job_key} ครับ",
+        }
+
+    # Sort best candidate first (Disassembly > Customer match > Both forms > earliest Request No.)
+    candidate_tickets.sort(key=lambda x: (-x[0], x[1]))
+    best = candidate_tickets[0][2]
+    all_matches = [c[2] for c in candidate_tickets]
+    return {
+        "ok": True,
+        "found": True,
+        "match_type": "job_no",
+        "job_no": target_job_key,
+        "match": best,
+        "candidates": all_matches,
+    }
+
+
 
 # =============================================================================
 

@@ -4633,6 +4633,22 @@ function loadPackagePreset(presetName) {
 
     showToast("เพิ่มฟอร์มมาตรฐานครบ 6 ใบงานเรียบร้อยแล้ว");
 
+  } else if (presetName === "disassembly") {
+
+    const disCodes = ["FM-EPS-21", "FM-EPS-25", "FM-EPS-31", "FM-EPS-45"];
+
+    disCodes.forEach(c => {
+
+      if (!state.packageInstances.some(i => i.code === c)) {
+
+        addFormToPackage(c);
+
+      }
+
+    });
+
+    showToast("สร้างชุดงานถอดตรวจเช็คครบชุดแล้ว (Expense + รายการเปลี่ยนชิ้นส่วน + Inspection + แบบประเมิน)");
+
   } else if (presetName === "standard") {
 
     state.packageInstances = [
@@ -6299,6 +6315,7 @@ async function selectTicket(ticketNo) {
     state.photos = [];
     clearTechSignature();
     clearCustSignature();
+    if (typeof dismissDisassemblyBanner === "function") dismissDisassemblyBanner();
 
     // Load existing draft if present
     const hasDraft = await loadTicketDraft(ticketNo);
@@ -6324,6 +6341,11 @@ async function selectTicket(ticketNo) {
       }
     } else {
       showToast(`ดึงข้อมูลลูกค้า Request No: ${activeReqNo} เรียบร้อยแล้ว (ข้อมูลปั๊มและชื่อช่างกรอกด้วยตนเอง)`);
+    }
+
+    // Auto-detect matching Disassembly job when opening an Assembly (ประกอบซ่อม / ประกอบคืน) ticket
+    if (typeof checkAutoDisassemblyCarryOver === "function") {
+      checkAutoDisassemblyCarryOver(t, activeReqNo);
     }
 
   } catch (e) {
@@ -11237,4 +11259,286 @@ async function saveGasSettings() {
   } finally {
     if (btn) btn.innerText = "บันทึกการตั้งค่า";
   }
+}
+
+// =============================================================================
+// DISASSEMBLY -> ASSEMBLY CARRY-OVER (FM-EPS-25 + FM-EPS-31 ONLY)
+// =============================================================================
+
+window._detectedDisassemblyMatch = null;
+window._modalDisassemblyCandidates = [];
+
+function dismissDisassemblyBanner() {
+  window._detectedDisassemblyMatch = null;
+  const b = document.getElementById("disassemblyCarryOverBanner");
+  if (b) b.classList.add("hidden");
+}
+
+function extractClientJobHint(detailStr) {
+  const s = String(detailStr || "").trim();
+  const m = s.match(/job\.?\s*[:#\-]?\s*0*(\d{1,5})\s*[/\-]\s*(\d{2,4})/i);
+  if (m) return `${parseInt(m[1], 10)}/${m[2]}`;
+  return "";
+}
+
+async function checkAutoDisassemblyCarryOver(ticketObj, activeReqNo) {
+  try {
+    const det = String(ticketObj?.Detail || "").trim();
+    const jobHint = extractClientJobHint(det);
+    const isAssembly = det.includes("ประกอบ");
+    if (!jobHint || !isAssembly) return;
+
+    // Skip banner if user already imported both FM-EPS-25 and FM-EPS-31 with Incoming data from another ticket
+    const hasCarried25 = state.packageInstances.some(i => i.code === "FM-EPS-25" && i.data?.parts_incoming_req_no && i.data.parts_incoming_req_no !== activeReqNo);
+    const hasCarried31 = state.packageInstances.some(i => i.code === "FM-EPS-31" && i.data?.insp_incoming_req_no && i.data.insp_incoming_req_no !== activeReqNo);
+    if (hasCarried25 && hasCarried31) return;
+
+    const cust = String(ticketObj?.Customer || ticketObj?.["Organization Name"] || "").trim();
+    const qs = new URLSearchParams({
+      job_no: jobHint,
+      detail: det,
+      exclude_ticket: activeReqNo || "",
+      customer: cust
+    });
+    const res = await fetch(`/api/reports/lookup-disassembly?${qs.toString()}`, { cache: "no-store" });
+    if (!res.ok) return;
+    const json = await res.json();
+    if (!json.ok || !json.found || !json.match) return;
+
+    const m = json.match;
+    window._detectedDisassemblyMatch = m;
+
+    const banner = document.getElementById("disassemblyCarryOverBanner");
+    const titleEl = document.getElementById("carryOverBannerTitle");
+    const descEl = document.getElementById("carryOverBannerDesc");
+    if (!banner || !titleEl || !descEl) return;
+
+    const jobLabel = m.job_no ? `Job ${m.job_no}` : "";
+    titleEl.innerText = `Request ${m.source_ticket_no}${jobLabel ? " (" + jobLabel + ")" : ""} — ${m.source_customer}`;
+
+    const badges = [];
+    if (m.has_fm25) badges.push(`รายการเปลี่ยนชิ้นส่วน (${m.parts_count} รายการ)`);
+    if (m.has_fm31) badges.push(`Inspection Report (${m.insp_rows_count || 19} จุด)`);
+    const pumpStr = [m.pump_profile?.pump_brand, m.pump_profile?.pump_model].filter(Boolean).join(" ");
+    descEl.innerText = `พบเอกสารต้นทาง: ${badges.join(" + ")}${pumpStr ? " • ปั๊ม: " + pumpStr : ""} — กดดึงมากรอกช่อง Final ต่อได้เลย (ไม่แก้ไขไฟล์ต้นฉบับ)`;
+
+    banner.classList.remove("hidden");
+    initIcons();
+  } catch (e) {
+    console.warn("[DisassemblyAutoCheck] notice:", e);
+  }
+}
+
+function applyDetectedDisassemblyCarryOver() {
+  if (!window._detectedDisassemblyMatch) return;
+  applyDisassemblyCarryOver(window._detectedDisassemblyMatch);
+}
+
+function openImportDisassemblyModal() {
+  const modal = document.getElementById("modalImportDisassembly");
+  const input = document.getElementById("inputImportDisassemblyQuery");
+  const resBox = document.getElementById("importDisassemblyResultBox");
+  if (!modal) return;
+
+  if (resBox) {
+    resBox.innerHTML = "";
+    resBox.classList.add("hidden");
+  }
+  const curDetail = state.currentTicket?.Detail || "";
+  const hint = extractClientJobHint(curDetail);
+  if (input) {
+    input.value = hint || "";
+  }
+  modal.classList.remove("hidden");
+  initIcons();
+  if (hint) {
+    searchDisassemblyJob();
+  } else if (input) {
+    setTimeout(() => input.focus(), 80);
+  }
+}
+
+function closeImportDisassemblyModal() {
+  const modal = document.getElementById("modalImportDisassembly");
+  if (modal) modal.classList.add("hidden");
+}
+
+async function searchDisassemblyJob() {
+  const input = document.getElementById("inputImportDisassemblyQuery");
+  const resBox = document.getElementById("importDisassemblyResultBox");
+  const btn = document.getElementById("btnSearchDisassembly");
+  if (!input || !resBox) return;
+
+  const q = input.value.trim();
+  if (!q) {
+    alert("กรุณากรอกเลข Job (เช่น 1/69 หรือ 1-69) หรือเลข Request งานถอดเดิมครับ");
+    input.focus();
+    return;
+  }
+
+  const curTicket = document.getElementById("sr_request_no")?.value?.trim() || state.currentTicket?.TicketNo || "";
+  const curCust = document.getElementById("sr_customer")?.value?.trim() || state.currentTicket?.Customer || "";
+
+  if (btn) btn.disabled = true;
+  resBox.classList.remove("hidden");
+  resBox.innerHTML = `<div class="p-4 text-center text-slate-500 font-medium">กำลังค้นหางานถอดตรวจเช็คจากเซิร์ฟเวอร์และ Google Drive...</div>`;
+
+  try {
+    const qs = new URLSearchParams({
+      job_no: q,
+      exclude_ticket: curTicket,
+      customer: curCust
+    });
+    const res = await fetch(`/api/reports/lookup-disassembly?${qs.toString()}`, { cache: "no-store" });
+    const json = await res.json();
+
+    if (!json.ok || !json.found || !json.candidates || json.candidates.length === 0) {
+      resBox.innerHTML = `
+        <div class="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 space-y-1">
+          <div class="font-bold">ไม่พบงานถอดตรวจเช็คที่ตรงกัน</div>
+          <div class="text-[11px] text-amber-800">${json.reason || "ลองตรวจสอบเลข Job (เช่น 1/69) หรือกรอกเลข Request ของงานถอดโดยตรงครับ"}</div>
+        </div>
+      `;
+      return;
+    }
+
+    window._modalDisassemblyCandidates = json.candidates;
+    resBox.innerHTML = json.candidates.map((m, idx) => {
+      const pumpLabel = [m.pump_profile?.pump_brand, m.pump_profile?.pump_model, m.pump_profile?.serial_no ? `S/N: ${m.pump_profile.serial_no}` : ""].filter(Boolean).join(" • ") || "-";
+      const formBadges = [
+        m.has_fm25 ? `<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-bold border border-amber-200">FM-EPS-25 (${m.parts_count} รายการ)</span>` : "",
+        m.has_fm31 ? `<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold border border-emerald-200">FM-EPS-31 (${m.insp_rows_count || 19} จุด)</span>` : ""
+      ].filter(Boolean).join(" ");
+
+      return `
+        <div class="p-4 rounded-xl bg-indigo-50/60 border border-indigo-200 space-y-2.5 ${idx > 0 ? 'mt-2.5' : ''}">
+          <div class="flex flex-wrap items-center justify-between gap-1.5">
+            <div class="flex items-center space-x-2">
+              <span class="font-mono font-bold text-sm text-indigo-800">Request ${m.source_ticket_no}</span>
+              ${m.job_no ? `<span class="px-2 py-0.5 rounded bg-indigo-600 text-white font-bold text-[10px]">Job ${m.job_no}</span>` : ""}
+            </div>
+            <span class="text-[10px] text-slate-500">${m.source_updated_at ? m.source_updated_at.slice(0, 10) : ""}</span>
+          </div>
+          <div class="text-xs font-bold text-slate-800">${m.source_customer}</div>
+          <div class="text-[11px] text-slate-600">งานเดิม: ${m.source_detail}</div>
+          <div class="text-[11px] text-slate-700 font-medium">ปั๊ม: ${pumpLabel}</div>
+          <div class="flex flex-wrap items-center gap-1.5 pt-0.5">${formBadges}</div>
+          <button type="button" onclick="applyDisassemblyCarryOver(window._modalDisassemblyCandidates[${idx}])" class="w-full py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white rounded-xl text-xs font-bold flex items-center justify-center space-x-1.5 shadow-sm transition cursor-pointer">
+            <i data-lucide="download" class="w-4 h-4"></i>
+            <span>ดึง 2 ใบนี้ (FM-EPS-25 + FM-EPS-31) มากรอก Final ต่อ</span>
+          </button>
+        </div>
+      `;
+    }).join("");
+    initIcons();
+  } catch (e) {
+    resBox.innerHTML = `<div class="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700">เกิดข้อผิดพลาดในการค้นหา: ${e.message}</div>`;
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function applyDisassemblyCarryOver(matchObj) {
+  if (!matchObj) return;
+  saveCurrentActiveInstanceData(true);
+  const activePs = ensurePumpSetsInitialized();
+  const currentReqNo = document.getElementById("sr_request_no")?.value?.trim() || state.currentTicket?.TicketNo || "";
+  const todayIso = new Date().toISOString().split("T")[0];
+
+  // 1. Carry over Pump Profile into the active Pump Set (without clobbering already-typed non-empty fields unless empty)
+  const pp = matchObj.pump_profile || {};
+  const setPsIfPresent = (key, val) => {
+    const s = String(val || "").trim();
+    if (s && s !== "-") activePs[key] = s;
+  };
+  setPsIfPresent("pump_brand", pp.pump_brand);
+  setPsIfPresent("pump_model", pp.pump_model);
+  setPsIfPresent("serial_no", pp.serial_no);
+  setPsIfPresent("pump_code", pp.pump_code);
+  setPsIfPresent("motor_brand", pp.motor_brand);
+  setPsIfPresent("motor_kw", pp.motor_kw);
+  setPsIfPresent("motor_rpm", pp.motor_rpm);
+  setPsIfPresent("motor_max_amp", pp.motor_max_amp);
+  setPsIfPresent("gear_brand", pp.gear_brand);
+  setPsIfPresent("gear_ratio", pp.gear_ratio);
+  setPsIfPresent("gear_model", pp.gear_model);
+  setPsIfPresent("gear_serial", pp.gear_serial);
+  const knownBrands = ["VIKING", "GOULDS", "ROBUSCHI", "SUNDYNE"];
+  if (activePs.pump_brand) {
+    activePs.pump_brand_is_other = !knownBrands.includes(activePs.pump_brand.toUpperCase());
+  }
+
+  let focusInstId = null;
+  const importedNames = [];
+
+  // 2. Carry over FM-EPS-25 (รายการเปลี่ยนชิ้นส่วน): preserve ALL Incoming + Parts, pre-fill Final Request No. & Date!
+  if (matchObj.has_fm25 && matchObj.fm25_data) {
+    const d25 = JSON.parse(JSON.stringify(matchObj.fm25_data));
+    d25.parts_incoming_req_no = d25.parts_incoming_req_no || matchObj.source_ticket_no;
+    d25.parts_final_req_no = currentReqNo;
+    d25.parts_final_date = todayIso;
+    if (!d25.parts_job_no && matchObj.job_no) d25.parts_job_no = matchObj.job_no;
+    d25._carried_from_ticket = matchObj.source_ticket_no;
+
+    let inst25 = state.packageInstances.find(i => i.code === "FM-EPS-25" && i.pumpSetId === activePs.id);
+    if (inst25) {
+      inst25.data = d25;
+    } else {
+      const def = FORM_DEFS["FM-EPS-25"];
+      inst25 = {
+        id: "inst_" + Date.now() + "_25",
+        code: "FM-EPS-25",
+        title: def.title,
+        num: state.packageInstances.filter(i => i.code === "FM-EPS-25").length + 1,
+        pumpSetId: activePs.id,
+        customLabel: activePs.label,
+        data: d25
+      };
+      state.packageInstances.push(inst25);
+    }
+    focusInstId = inst25.id;
+    importedNames.push("รายการเปลี่ยนชิ้นส่วน");
+  }
+
+  // 3. Carry over FM-EPS-31 (Inspection Report): preserve ALL Incoming A/B + Specs + Sign-offs, pre-fill Final Request No. & Date!
+  if (matchObj.has_fm31 && matchObj.fm31_data) {
+    const d31 = JSON.parse(JSON.stringify(matchObj.fm31_data));
+    d31.insp_incoming_req_no = d31.insp_incoming_req_no || matchObj.source_ticket_no;
+    d31.insp_final_req_no = currentReqNo;
+    d31.insp_final_date = todayIso;
+    d31._carried_from_ticket = matchObj.source_ticket_no;
+
+    let inst31 = state.packageInstances.find(i => i.code === "FM-EPS-31" && i.pumpSetId === activePs.id);
+    if (inst31) {
+      inst31.data = d31;
+    } else {
+      const def = FORM_DEFS["FM-EPS-31"];
+      inst31 = {
+        id: "inst_" + (Date.now() + 1) + "_31",
+        code: "FM-EPS-31",
+        title: def.title,
+        num: state.packageInstances.filter(i => i.code === "FM-EPS-31").length + 1,
+        pumpSetId: activePs.id,
+        customLabel: activePs.label,
+        data: d31
+      };
+      state.packageInstances.push(inst31);
+    }
+    if (!focusInstId) focusInstId = inst31.id;
+    importedNames.push("Inspection Report");
+  }
+
+  closeImportDisassemblyModal();
+  dismissDisassemblyBanner();
+  renderPackageTabs();
+  renderPumpProfileCard();
+
+  if (focusInstId) {
+    state.activeInstanceId = null;
+    selectPackageInstance(focusInstId);
+  }
+  syncDraftAfterFormChange();
+
+  const jobTxt = matchObj.job_no ? ` (Job ${matchObj.job_no})` : "";
+  showToast(`ดึง ${importedNames.join(" + ")} จากงานถอด ${matchObj.source_ticket_no}${jobTxt} เรียบร้อย! เติมเลข Request ฝั่ง Final (${currentReqNo}) ให้แล้วครับ`, 5000);
 }

@@ -286,6 +286,31 @@
 
     </div>
 
+    <!-- ================= AUTO-DETECT BANNER: DISASSEMBLY -> ASSEMBLY CARRY-OVER ================= -->
+    <div id="disassemblyCarryOverBanner" class="hidden bg-gradient-to-r from-indigo-50 via-blue-50 to-sky-50 border border-indigo-200 border-l-4 border-l-indigo-600 rounded-2xl shadow-sm p-3.5 sm:p-4 mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="flex items-start space-x-3 min-w-0">
+        <div class="p-2 bg-indigo-600 text-white rounded-xl shrink-0 shadow-xs">
+          <i data-lucide="link-2" class="w-4 h-4"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-[11px] font-bold uppercase px-2 py-0.5 rounded-md bg-indigo-600 text-white">พบงานถอดตรวจเช็คเดิม</span>
+            <span id="carryOverBannerTitle" class="font-bold text-xs sm:text-sm text-indigo-950">-</span>
+          </div>
+          <p id="carryOverBannerDesc" class="text-[11px] sm:text-xs text-slate-600 mt-0.5 leading-snug">-</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button type="button" onclick="applyDetectedDisassemblyCarryOver()" class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white rounded-xl text-xs font-bold flex items-center space-x-1.5 shadow-sm transition cursor-pointer">
+          <i data-lucide="download" class="w-3.5 h-3.5"></i>
+          <span>ดึง 2 ใบนี้มากรอก Final ต่อ</span>
+        </button>
+        <button type="button" onclick="dismissDisassemblyBanner()" class="p-2 text-slate-400 hover:text-slate-600 hover:bg-white/70 rounded-lg transition cursor-pointer" title="ซ่อนแถบนี้">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+
 
 
     <!-- ================= TAB 1: SERVICE REPORT (FM-EPS-23 / 22 / 45) ================= -->
@@ -455,6 +480,14 @@
           </div>
 
           <div class="flex items-center flex-wrap gap-2 self-start sm:self-auto shrink-0">
+
+            <button type="button" onclick="openImportDisassemblyModal()" class="bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-bold px-3 sm:px-3.5 py-2 rounded-xl text-xs shadow-lg flex items-center space-x-1.5 transition cursor-pointer" title="ดึงใบรายการเปลี่ยนชิ้นส่วน (FM-EPS-25) และ Inspection (FM-EPS-31) จากงานถอดตรวจเช็คเดิมมากรอกช่อง Final ต่อ">
+
+              <i data-lucide="file-input" class="w-4 h-4 text-indigo-200 shrink-0"></i>
+
+              <span>ดึงจากงานถอดฯ</span>
+
+            </button>
 
             <button type="button" onclick="addPumpSet()" class="bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-500 hover:to-blue-500 text-white font-bold px-3 sm:px-3.5 py-2 rounded-xl text-xs shadow-lg flex items-center space-x-1.5 transition cursor-pointer">
 
@@ -4518,6 +4551,12 @@
 
           </button>
 
+          <button type="button" onclick="loadPackagePreset('disassembly')" class="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 rounded-lg font-bold transition border border-indigo-300 cursor-pointer" title="Expense + รายการเปลี่ยนชิ้นส่วน + Inspection + แบบประเมิน (ครบชุดถอดตรวจเช็ค)">
+
+            🔧 ชุดงานถอดตรวจเช็ค
+
+          </button>
+
           <button type="button" onclick="loadPackagePreset('standard')" class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-semibold transition border border-slate-300 cursor-pointer">
 
             📄 มาตรฐาน (SR+Check+Insp)
@@ -4726,7 +4765,7 @@
 
 
 
-  <script src="/app.js?v=20261223_v68_fm_eps_33"></script>
+  <script src="/app.js?v=20261223_v69_disassembly_carryover"></script>
   <script src="/v2/v2-enhance.js?v=20261223_prod1"></script>
 
 
@@ -4998,6 +5037,47 @@
         <p class="text-[11px] text-slate-500 text-center leading-relaxed">
           💡 <strong>มือถือ Android:</strong> กดปุ่มสีน้ำเงิน <strong>"ส่ง / แชร์ไฟล์ PDF ทันที"</strong> เพื่อส่งไฟล์ <code>.pdf</code> เข้า LINE / Email ได้โดยตรง (ไม่เด้งเข้า WPS) หรือกดปุ่มสีเขียวเพื่อบันทึกลงโฟลเดอร์ Downloads ครับ
         </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: IMPORT FROM DISASSEMBLY JOB (FM-EPS-25 + FM-EPS-31 CARRY-OVER) ================= -->
+  <div id="modalImportDisassembly" onclick="if(event.target===this) closeImportDisassemblyModal()" class="hidden fixed inset-0 bg-slate-900/70 backdrop-blur-xs z-[60] flex items-center justify-center p-3 sm:p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full border border-slate-200 overflow-hidden">
+      <div class="px-5 py-4 bg-gradient-to-r from-indigo-700 to-slate-900 text-white flex items-center justify-between">
+        <div class="flex items-center space-x-2.5">
+          <div class="p-2 bg-white/15 rounded-xl">
+            <i data-lucide="file-input" class="w-5 h-5 text-indigo-200"></i>
+          </div>
+          <div>
+            <h3 class="font-bold text-sm sm:text-base">ดึงเอกสารจากงานถอดตรวจเช็ค (ทำ Final ต่อ)</h3>
+            <p class="text-[11px] text-indigo-100">ดึง FM-EPS-25 (รายการเปลี่ยนชิ้นส่วน) + FM-EPS-31 (Inspection) โดยไม่แก้ไขไฟล์ต้นฉบับเดิม</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeImportDisassemblyModal()" class="p-1.5 rounded-lg hover:bg-white/15 text-white cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4 text-xs">
+        <form onsubmit="event.preventDefault(); searchDisassemblyJob();" class="space-y-2">
+          <label class="block font-bold text-slate-700">ระบุเลข Job เดิม (เช่น <span class="font-mono text-indigo-700">1/69</span> หรือ <span class="font-mono text-indigo-700">1-69</span>) หรือ เลข Request งานถอด (เช่น <span class="font-mono text-indigo-700">260001</span>) :</label>
+          <div class="flex gap-2">
+            <input type="text" id="inputImportDisassemblyQuery" placeholder="พิมพ์ 1/69, 1-69 หรือเลข Request 260001..." class="flex-1 px-3 py-2 border border-slate-300 rounded-xl bg-white text-sm font-mono font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500">
+            <button type="submit" id="btnSearchDisassembly" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold flex items-center space-x-1.5 shadow-sm transition cursor-pointer shrink-0">
+              <i data-lucide="search" class="w-4 h-4"></i>
+              <span>ค้นหา</span>
+            </button>
+          </div>
+        </form>
+
+        <div id="importDisassemblyResultBox" class="hidden">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+
+      <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2 text-xs">
+        <button type="button" onclick="closeImportDisassemblyModal()" class="px-4 py-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-xl font-semibold cursor-pointer">ปิด</button>
       </div>
     </div>
   </div>

@@ -361,7 +361,7 @@ function applyPumpProfileToActiveDom(ps) {
     setVal("photo_serial", ps.serial_no);
     const titleDisp = document.getElementById("currentCoverTitleDisplay");
     const upDisp = document.getElementById("uploadCoverTargetDisplay");
-    const dispLabel = ps.pump_model ? `${ps.label} (${ps.pump_model})` : ps.label;
+    const dispLabel = ps.serial_no ? `${ps.label} (S/N: ${ps.serial_no})` : ps.label;
     if (titleDisp) titleDisp.innerText = dispLabel;
     if (upDisp) upDisp.innerText = dispLabel;
   } else if (activeInst.code === "FM-EPS-33") {
@@ -674,12 +674,12 @@ function renderPumpSetsBarOnly() {
     const color = getPumpSetColor(ps);
     const formsCount = state.packageInstances.filter(i => !isJobLevelCode(i.code) && i.pumpSetId === ps.id).length;
     const isActive = !isJobLevelActive && ps.id === activePs.id;
-    const modelTag = ps.pump_model ? ` <span class="opacity-90 font-normal">(${ps.pump_model})</span>` : "";
+    const snTag = ps.serial_no ? ` <span class="opacity-90 font-normal">(S/N: ${ps.serial_no})</span>` : "";
     return `
       <div onclick="selectPumpSet('${ps.id}')"
            class="group cursor-pointer px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold border flex items-center space-x-2 transition shrink-0 whitespace-nowrap ${isActive ? color.active + ' shadow-md' : color.inactive}">
         <span class="w-2.5 h-2.5 rounded-full ${isActive ? 'bg-white' : color.dot} shrink-0"></span>
-        <span>${ps.label}${modelTag}</span>
+        <span>${ps.label}${snTag}</span>
         <span class="text-[10px] px-1.5 py-0.5 rounded-full font-semibold ${isActive ? 'bg-black/20 text-white' : color.badge}">${formsCount} ใบ</span>
         ${state.pumpSets.length > 1 ? `
           <button type="button" onclick="event.stopPropagation(); removePumpSet('${ps.id}')" title="ลบชุด${ps.label}" class="ml-0.5 p-0.5 rounded-full hover:bg-black/25 text-white/80 hover:text-white transition cursor-pointer">
@@ -699,7 +699,7 @@ function renderPumpSetsBarOnly() {
   `;
   const activeFormsLbl = document.getElementById("activePumpSetFormsLabel");
   if (activeFormsLbl) {
-    activeFormsLbl.innerText = `ใบงานในชุด ${activePs.label}${activePs.pump_model ? ' (' + activePs.pump_model + ')' : ''}:`;
+    activeFormsLbl.innerText = `ใบงานในชุด ${activePs.label}${activePs.serial_no ? ' (S/N: ' + activePs.serial_no + ')' : ''}:`;
   }
   initIcons();
 }
@@ -4400,7 +4400,7 @@ function loadInstanceDataIntoDom(inst) {
 
     const ps = state.pumpSets.find(p => p.id === inst.pumpSetId);
     const labelText = ps
-      ? (ps.pump_model ? `${ps.label} (${ps.pump_model})` : ps.label)
+      ? (ps.serial_no ? `${ps.label} (S/N: ${ps.serial_no})` : ps.label)
       : (inst.customLabel || (inst.num > 1 ? `ปั๊มตัวที่ ${inst.num}` : "ปั๊มตัวที่ 1"));
 
     if (titleDisp) titleDisp.innerText = labelText;
@@ -10180,7 +10180,9 @@ function openCustomerExportModal() {
     const formsInSet = state.packageInstances.filter(i => !isJobLevelCode(i.code) && i.pumpSetId === ps.id);
     if (formsInSet.length === 0) return;
     const color = getPumpSetColor(ps);
-    const titleExtra = ps.pump_model ? ` — ${ps.pump_brand ? ps.pump_brand + ' ' : ''}${ps.pump_model}` : "";
+    const titleExtra = ps.serial_no
+      ? ` — S/N: ${ps.serial_no}${ps.pump_model ? ' (' + ps.pump_model + ')' : ''}`
+      : (ps.pump_model ? ` — ${ps.pump_brand ? ps.pump_brand + ' ' : ''}${ps.pump_model}` : "");
     const itemsHtml = formsInSet.map(inst => {
       const def = FORM_DEFS[inst.code] || { shortTitle: inst.code, badgeBg: "bg-slate-600" };
       const isInternalPumpForm = (inst.code === "FM-EPS-33");

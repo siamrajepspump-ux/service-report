@@ -2132,7 +2132,9 @@ function addFormToPackage(code, customLabel = "") {
     const spVal = state.currentTicket?.sales_person || resolveSalesPersonName(state.currentTicket?.AssignedTo || state.currentTicket?.["Assigned To"] || state.currentTicket?.Sales) || "";
     const sgVal = resolveSalesGroupName(state.currentTicket);
     const reqVal = state.currentTicket?.TicketNo || state.currentTicket?.RequestNo || document.getElementById("sr_request_no")?.value || "";
-    const prodVal = activePs?.pump_model || document.getElementById("sr_pump_model")?.value || state.currentTicket?.PumpModel || state.currentTicket?.ProductCode || "";
+    const prodBrands = (state.pumpSets || []).map(p => String(p?.pump_brand || "").trim()).filter(b => b && b !== "-" && b.toUpperCase() !== "OTHER");
+    const uniqueBrands = Array.from(new Set(prodBrands));
+    const prodVal = uniqueBrands.join(" / ") || activePs?.pump_brand || document.getElementById("sr_pump_brand")?.value || state.currentTicket?.Product || "";
     const ioVal = state.currentTicket?.SalesOrders || "";
 
     initialData = {
@@ -3431,7 +3433,9 @@ function loadInstanceDataIntoDom(inst) {
     const defaultSales = state.currentTicket?.sales_person || resolveSalesPersonName(state.currentTicket?.AssignedTo || state.currentTicket?.["Assigned To"] || state.currentTicket?.Sales) || "";
     const defaultGroup = resolveSalesGroupName(state.currentTicket);
     const defaultIo = state.currentTicket?.SalesOrders || "";
-    const defaultProd = document.getElementById("sr_pump_model")?.value || state.currentTicket?.PumpModel || state.currentTicket?.ProductCode || "";
+    const prodBrands = (state.pumpSets || []).map(p => String(p?.pump_brand || "").trim()).filter(b => b && b !== "-" && b.toUpperCase() !== "OTHER");
+    const uniqueBrands = Array.from(new Set(prodBrands));
+    const defaultProd = uniqueBrands.join(" / ") || document.getElementById("sr_pump_brand")?.value || state.currentTicket?.Product || "";
     const todayIso = new Date().toISOString().split("T")[0];
     const defaultDate = (d.exp_date && d.exp_date !== "-") ? d.exp_date : todayIso;
     const defaultTech = document.getElementById("techSignerName")?.value || "";
@@ -4621,7 +4625,7 @@ function loadPackagePreset(presetName) {
 
   if (presetName === "all") {
 
-    const allCodes = ["FM-EPS-23", "FM-EPS-22", "FM-EPS-31", "FM-EPS-25", "PHOTO_REPORT", "FM-EPS-45"];
+    const allCodes = ["FM-EPS-23", "FM-EPS-22", "FM-EPS-25", "FM-EPS-31", "PHOTO_REPORT", "FM-EPS-45"];
 
     allCodes.forEach(c => {
 

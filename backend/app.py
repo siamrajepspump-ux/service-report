@@ -2412,8 +2412,8 @@ def submit_and_generate(payload: SubmitPayload):
             "FM-EPS-21": 0,
             "FM-EPS-23": 1,
             "FM-EPS-22": 2,
-            "FM-EPS-31": 3,
-            "FM-EPS-25": 4,
+            "FM-EPS-25": 3,
+            "FM-EPS-31": 4,
             "PHOTO_REPORT": 5,
             "FM-EPS-33": 6,
             "FM-EPS-45": 99
@@ -2533,6 +2533,25 @@ def submit_and_generate(payload: SubmitPayload):
                         v = inst_data.get(k) or inst_data.get(f"exp_{k}")
                         if v:
                             inst_data[k] = v
+                    # Ensure Product on FM-EPS-21 reflects the Pump Brand(s) filled in this job
+                    ps_brands = []
+                    for ps_item in pump_sets_list:
+                        if isinstance(ps_item, dict):
+                            pb = str(ps_item.get("pump_brand") or "").strip()
+                            if pb and pb.upper() != "OTHER" and pb not in ("-", "nan", "none") and pb not in ps_brands:
+                                ps_brands.append(pb)
+                    if not ps_brands:
+                        fb_brand = str(inst_data.get("pump_brand") or data.get("pump_brand") or "").strip()
+                        if fb_brand and fb_brand.upper() != "OTHER" and fb_brand != "-":
+                            ps_brands.append(fb_brand)
+                    if ps_brands:
+                        resolved_brand_str = " / ".join(ps_brands)
+                        cur_exp_prod = str(inst_data.get("exp_product") or "").strip()
+                        ps_models = {str(ps_item.get("pump_model") or "").strip().lower() for ps_item in pump_sets_list if isinstance(ps_item, dict) and ps_item.get("pump_model")}
+                        # Fill Product with Pump Brand when blank or previously auto-filled with a pump model
+                        if not cur_exp_prod or cur_exp_prod == "-" or cur_exp_prod.lower() in ps_models:
+                            inst_data["exp_product"] = resolved_brand_str
+                        inst_data["pump_brand"] = resolved_brand_str
                     if not inst_data.get("exp_sr_tech_name"):
                         inst_data["exp_sr_tech_name"] = "รณพร"
                     if not inst_data.get("exp_mgr_name") or str(inst_data.get("exp_mgr_name")).strip() in ("-", "ไพศาล"):

@@ -910,9 +910,18 @@ class IsoPdfEngine:
         req_no = _clean(data.get("request_no") or data.get("ticket_no"))
         cust = _clean(data.get("parts_customer") or data.get("customer"))
         job_no = _clean(data.get("parts_job_no") or data.get("job_no"))
-        p_brand = _clean(data.get("parts_brand_custom") or data.get("parts_brand") or data.get("pump_brand") or data.get("brand"))
-        if p_brand.upper() == "OTHER":
-            p_brand = _clean(data.get("parts_brand_custom") or data.get("pump_brand"))
+        # PRODUCT = Pump Brand (prefer explicit custom brand -> pump_brand -> parts_brand -> brand)
+        raw_pb_custom = _clean(data.get("parts_brand_custom"))
+        raw_pb_pump = _clean(data.get("pump_brand") or data.get("brand"))
+        raw_pb_sel = _clean(data.get("parts_brand"))
+        if raw_pb_custom:
+            p_brand = raw_pb_custom
+        elif raw_pb_pump and raw_pb_pump.upper() != "OTHER":
+            p_brand = raw_pb_pump
+        elif raw_pb_sel and raw_pb_sel.upper() != "OTHER":
+            p_brand = raw_pb_sel
+        else:
+            p_brand = ""
         p_model = _clean(data.get("parts_sheet_model") or data.get("sheet_model") or data.get("pump_model") or data.get("parts_model_input"))
         p_serial = _clean(data.get("parts_sheet_serial") or data.get("sheet_serial") or data.get("serial_no"))
 
@@ -2535,7 +2544,9 @@ class IsoPdfEngine:
         cust = str(data.get("exp_customer") or data.get("customer") or "").strip()
         sales_person = str(data.get("exp_sales") or data.get("sales_person") or data.get("sales") or "").strip()
         sales_group = str(data.get("exp_group") or data.get("sales_group") or data.get("group") or "").strip()
-        prod_model = str(data.get("exp_product") or data.get("pump_model") or data.get("model") or "").strip()
+        prod_model = str(data.get("exp_product") or data.get("pump_brand") or data.get("brand") or "").strip()
+        if prod_model.upper() == "OTHER":
+            prod_model = str(data.get("pump_brand") or "").strip()
         io_so = str(data.get("exp_io") or data.get("io_no") or data.get("sales_orders") or data.get("so") or "").strip()
         site_place = str(data.get("exp_place") or data.get("plant") or data.get("site") or "").strip()
         contact = str(data.get("exp_contact") or data.get("contact_person") or "").strip()
@@ -2816,7 +2827,7 @@ class IsoPdfEngine:
 
         # 4. Two Columns
         so = _dash_sr(data.get("Sales Orders") or data.get("SalesOrder") or data.get("sales_order"))
-        prod = _dash_sr(data.get("Product") or data.get("ProductCode") or data.get("product"))
+        prod = _dash_sr(data.get("pump_brand") or data.get("Product") or data.get("ProductCode") or data.get("product"))
         serial = _dash_sr(data.get("Serial Number") or data.get("SerialNo") or data.get("serial_no"))
 
         req_group = _clean(data.get("Request By Group") or data.get("Group") or data.get("group"))

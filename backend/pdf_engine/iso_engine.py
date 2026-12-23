@@ -166,13 +166,46 @@ class IsoPdfEngine:
         page.draw_line(p1, p2, color=color, width=width, lineCap=1)
 
     def _insert_signature(self, page, rect: tuple, base64_data: str):
-        """Insert signature image from base64 into a target rect (x0, y0, x1, y1)"""
+        """Insert signature image from base64 into a target rect (x0, y0, x1, y1).
+        Automatically strips white/near-white canvas backgrounds to transparent alpha
+        and trims empty margins so signatures never erase dotted lines beneath them!"""
         if not base64_data:
             return
         try:
             if "," in base64_data:
                 base64_data = base64_data.split(",", 1)[1]
             img_bytes = base64.b64decode(base64_data)
+            try:
+                from PIL import Image
+                import io
+                with Image.open(io.BytesIO(img_bytes)) as im:
+                    rgba = im.convert("RGBA")
+                    px = rgba.getdata()
+                    new_px = []
+                    for r_c, g_c, b_c, a_c in px:
+                        # Make white / near-white background pixels fully transparent
+                        if a_c < 15 or (r_c >= 235 and g_c >= 235 and b_c >= 235):
+                            new_px.append((255, 255, 255, 0))
+                        else:
+                            new_px.append((r_c, g_c, b_c, a_c))
+                    rgba.putdata(new_px)
+                    bbox = rgba.getbbox()
+                    if not bbox:
+                        return
+                    # Tight crop around ink strokes with tiny padding
+                    pad = 4
+                    crop_box = (
+                        max(0, bbox[0] - pad),
+                        max(0, bbox[1] - pad),
+                        min(rgba.width, bbox[2] + pad),
+                        min(rgba.height, bbox[3] + pad),
+                    )
+                    cropped = rgba.crop(crop_box)
+                    buf = io.BytesIO()
+                    cropped.save(buf, format="PNG")
+                    img_bytes = buf.getvalue()
+            except Exception as pe:
+                print(f"[IsoPdfEngine] Signature transparency notice: {pe}")
             r = pymupdf.Rect(*rect)
             page.insert_image(r, stream=img_bytes, keep_proportion=True)
         except Exception as e:
@@ -1420,13 +1453,13 @@ class IsoPdfEngine:
 
         cust_sig = data.get("sign_customer") or data.get("signature_customer") or data.get("sig_customer")
         if cust_sig:
-            self._insert_signature(page, (88, 736, 196, 759), cust_sig)
+            self._insert_signature(page, (90, 733, 194, 755.5), cust_sig)
         elif signer and signer != "-":
-            self._insert_text(page, 90.0, 756.2, signer, size=9.5, bold=True, max_w=105.0)
+            self._insert_text(page, 90.0, 754.2, signer, size=9.5, bold=True, max_w=105.0)
         else:
-            self._insert_text(page, 90.0, 756.2, "-", size=9.5)
-        self._insert_text(page, 252.0, 756.2, cust, size=9.5, bold=True, max_w=162.0)
-        self._insert_text(page, 471.0, 756.2, tel, size=9.5, bold=True, max_w=88.0)
+            self._insert_text(page, 90.0, 754.2, "-", size=9.5)
+        self._insert_text(page, 252.0, 754.2, cust, size=9.5, bold=True, max_w=162.0)
+        self._insert_text(page, 471.0, 754.2, tel, size=9.5, bold=True, max_w=88.0)
 
         out_dir = os.path.dirname(output_path)
         if out_dir:

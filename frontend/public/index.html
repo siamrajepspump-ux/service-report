@@ -3707,7 +3707,7 @@
                     </div>
                     <div>
                       <label class="block text-slate-600 font-medium mb-1">วันที่ส่ง :</label>
-                      <input type="date" id="del_sender_date" class="w-full p-1.5 border rounded-lg text-xs bg-white">
+                      <input type="date" id="del_sender_date" onchange="syncDeliveryDatesFromSender(this.value)" class="w-full p-1.5 border rounded-lg text-xs bg-white">
                     </div>
                   </div>
                 </div>
@@ -4779,7 +4779,7 @@
 
 
 
-  <script src="/app.js?v=20261223_v77_fix_disassembly_lookup"></script>
+  <script src="/app.js?v=20261223_v78_fm33_dates_and_job_isolation"></script>
   <script src="/v2/v2-enhance.js?v=20261223_prod1"></script>
 
 

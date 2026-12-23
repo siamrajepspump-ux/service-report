@@ -2291,9 +2291,12 @@ function addFormToPackage(code, customLabel = "") {
     };
   } else if (code === "FM-EPS-33") {
     const reqVal = document.getElementById("sr_request_no")?.value?.trim() || state.currentTicket?.TicketNo || "";
-    const ioVal = document.getElementById("exp_io")?.value?.trim() || state.currentTicket?.SalesOrders || "";
     const existingPartsInst = state.packageInstances.find(i => i.code === "FM-EPS-25" && i.pumpSetId === activePs.id);
-    const jobVal = existingPartsInst?.data?.parts_job_no || document.getElementById("parts_job_no")?.value?.trim() || "";
+    const existingExpInst = state.packageInstances.find(i => i.code === "FM-EPS-21");
+    const ioVal = existingExpInst?.data?.exp_io || existingPartsInst?.data?.parts_io_no || state.currentTicket?.SalesOrders || state.currentTicket?.SalesOrder || "";
+    const curDetailStr = String(state.currentTicket?.ProblemDetail || state.currentTicket?.Description || state.currentTicket?.Detail || state.currentTicket?.["Detail of work"] || "").trim();
+    const crmJobHint = typeof extractClientJobHint === "function" ? extractClientJobHint(curDetailStr) : "";
+    const jobVal = existingPartsInst?.data?.parts_job_no || crmJobHint || "";
     initialData = {
       del_request_no: reqVal,
       del_customer: custVal,
@@ -2304,11 +2307,11 @@ function addFormToPackage(code, customLabel = "") {
       del_receiver_sig: "",
       del_receiver_points: null,
       del_receiver_name: "",
-      del_receiver_date: "",
+      del_receiver_date: dateVal,
       del_sender_name: "",
       del_sender_date: dateVal,
       del_approver_name: "",
-      del_approver_date: "",
+      del_approver_date: dateVal,
       del_remark: ""
     };
   } else if (code === "FM-EPS-45") {
@@ -4576,22 +4579,25 @@ function loadInstanceDataIntoDom(inst) {
     const todayIso = new Date().toISOString().split("T")[0];
     const reqDef = document.getElementById("sr_request_no")?.value?.trim() || state.currentTicket?.TicketNo || "";
     const custDef = document.getElementById("sr_customer")?.value?.trim() || (state.currentTicket?.Customer || state.currentTicket?.["Organization Name"] || "").trim() || "";
-    const ioDef = document.getElementById("exp_io")?.value?.trim() || state.currentTicket?.SalesOrders || "";
+    const existingExpInst = state.packageInstances.find(i => i.code === "FM-EPS-21");
+    const existingPartsInst = state.packageInstances.find(i => i.code === "FM-EPS-25" && i.pumpSetId === inst.pumpSetId);
+    const ioDef = existingExpInst?.data?.exp_io || existingPartsInst?.data?.parts_io_no || state.currentTicket?.SalesOrders || state.currentTicket?.SalesOrder || "";
+    const senderDateDef = d.del_sender_date || d.del_date || todayIso;
 
     const setEl = (id, v) => { const el = document.getElementById(id); if (el) el.value = v ?? ""; };
     setEl("del_request_no", d.del_request_no !== undefined ? d.del_request_no : reqDef);
     setEl("del_customer", d.del_customer !== undefined ? d.del_customer : custDef);
-    setEl("del_date", d.del_date || todayIso);
+    setEl("del_date", d.del_date || senderDateDef);
     setEl("del_io_no", d.del_io_no !== undefined ? d.del_io_no : ioDef);
     setEl("del_job_no", d.del_job_no || "");
     setEl("del_pump_brand", d.del_pump_brand || d.pump_brand || "");
     setEl("del_pump_model", d.del_pump_model || d.pump_model || "");
     setEl("del_serial_no", d.del_serial_no || d.serial_no || "");
-    setEl("del_finish_date", d.del_finish_date || "");
+    setEl("del_finish_date", d.del_finish_date || senderDateDef);
     setEl("del_receiver_name", d.del_receiver_name || "");
-    setEl("del_receiver_date", d.del_receiver_date || "");
-    setEl("del_sender_date", d.del_sender_date || "");
-    setEl("del_approver_date", d.del_approver_date || "");
+    setEl("del_receiver_date", d.del_receiver_date || senderDateDef);
+    setEl("del_sender_date", senderDateDef);
+    setEl("del_approver_date", d.del_approver_date || senderDateDef);
     setEl("del_remark", d.del_remark || "");
 
     if (typeof syncTechField === "function") {
@@ -4613,6 +4619,17 @@ function loadInstanceDataIntoDom(inst) {
     }, 60);
   }
 
+}
+
+function syncDeliveryDatesFromSender(senderDateVal) {
+  if (!senderDateVal) return;
+  ["del_date", "del_finish_date", "del_receiver_date", "del_approver_date"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = senderDateVal;
+  });
+  if (typeof saveCurrentActiveInstanceData === "function") {
+    saveCurrentActiveInstanceData();
+  }
 }
 
 
@@ -6111,6 +6128,18 @@ async function selectTicket(ticketNo) {
 
     const activeReqNo = t.RequestNo || t.TicketNo || ticketNo;
     document.getElementById("sr_request_no").value = activeReqNo;
+
+    // Clear stale ticket-specific hidden DOM inputs & receiver signature before loading new ticket
+    ["parts_job_no", "parts_io_no", "exp_io", "del_job_no", "del_io_no", "del_receiver_name", "del_remark"].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.value = "";
+    });
+    state.savedDelReceiverSign = "";
+    state.savedDelReceiverPoints = null;
+    state._delReceiverCleared = false;
+    if (state.delReceiverPad) {
+      try { state.delReceiverPad.clear(); } catch (_) {}
+    }
 
     document.getElementById("sr_customer").value = custVal;
 

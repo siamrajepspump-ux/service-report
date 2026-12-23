@@ -1966,8 +1966,8 @@ def list_reports(response: Response):
 
 def _extract_job_key(text: Any) -> str:
     """
-    Normalize a Job No. from free text (e.g. 'ถอดตรวจเช็ค Job 1/69', 'ประกอบซ่อม Job 01-69', '215-69')
-    into a canonical comparable key like '1/69' or '215/69'. Returns '' if none found.
+    Normalize a Job No. from free text (e.g. 'ถอดตรวจเช็ค Job 1-69', 'ถอดตรวจเช็ค 1-69', 'ประกอบซ่อม Job 01/69', '215-69')
+    into a canonical comparable key like '1-69' or '215-69'. Returns '' if none found.
     """
     import re
     s = str(text or "").strip()
@@ -1976,10 +1976,13 @@ def _extract_job_key(text: Any) -> str:
     m = re.search(r"job\.?\s*[:#\-]?\s*0*(\d{1,5})\s*[/\-]\s*(\d{2,4})", s, flags=re.IGNORECASE)
     if not m:
         m = re.match(r"^\s*0*(\d{1,5})\s*[/\-]\s*(\d{2,4})\s*$", s)
+    if not m:
+        # Fallback: bare Thai-year Job No. like 'ถอดตรวจเช็ค 1-69' or '(215-69)' without matching dates like 23/12/2026
+        m = re.search(r"(?<![\d/\-])0*(\d{1,4})\s*[/\-]\s*(6[5-9]|7\d|25\d{2})(?![\d/\-])", s)
     if m:
         num = str(int(m.group(1)))
         yr = m.group(2)
-        return f"{num}/{yr}"
+        return f"{num}-{yr}"
     return ""
 
 
@@ -2218,7 +2221,7 @@ def lookup_disassembly_report(
         return {"ok": True, "found": False, "reason": f"ไม่พบข้อมูลที่บันทึกไว้ของเลขงาน {q_raw} ครับ"}
 
     if not target_job_key:
-        return {"ok": True, "found": False, "reason": "กรุณาระบุเลข Job (เช่น 1/69 หรือ 1-69) หรือเลข Request งานถอดตรวจเช็คเดิมครับ"}
+        return {"ok": True, "found": False, "reason": "กรุณาระบุเลข Job (เช่น 1-69) หรือเลข Request งานถอดตรวจเช็คเดิมครับ"}
 
     # Case 2: Job No. lookup across Local Reports + CRM Cache + GAS Cloud Reports
     candidate_tickets: List[Tuple[int, str, Optional[Dict[str, Any]]]] = []

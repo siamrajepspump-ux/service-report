@@ -11299,8 +11299,11 @@ function dismissDisassemblyBanner() {
 
 function extractClientJobHint(detailStr) {
   const s = String(detailStr || "").trim();
-  const m = s.match(/job\.?\s*[:#\-]?\s*0*(\d{1,5})\s*[/\-]\s*(\d{2,4})/i);
-  if (m) return `${parseInt(m[1], 10)}/${m[2]}`;
+  let m = s.match(/job\.?\s*[:#\-]?\s*0*(\d{1,5})\s*[/\-]\s*(\d{2,4})/i);
+  if (!m) {
+    m = s.match(/(?:^|[^\d/\-])0*(\d{1,4})\s*[/\-]\s*(6[5-9]|7\d|25\d{2})(?:$|[^\d/\-])/);
+  }
+  if (m) return `${parseInt(m[1], 10)}-${m[2]}`;
   return "";
 }
 
@@ -11394,7 +11397,7 @@ async function searchDisassemblyJob() {
 
   const q = input.value.trim();
   if (!q) {
-    alert("กรุณากรอกเลข Job (เช่น 1/69 หรือ 1-69) หรือเลข Request งานถอดเดิมครับ");
+    alert("กรุณากรอกเลข Job (เช่น 1-69) หรือเลข Request งานถอดเดิมครับ");
     input.focus();
     return;
   }
@@ -11419,7 +11422,7 @@ async function searchDisassemblyJob() {
       resBox.innerHTML = `
         <div class="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 space-y-1">
           <div class="font-bold">ไม่พบงานถอดตรวจเช็คที่ตรงกัน</div>
-          <div class="text-[11px] text-amber-800">${json.reason || "ลองตรวจสอบเลข Job (เช่น 1/69) หรือกรอกเลข Request ของงานถอดโดยตรงครับ"}</div>
+          <div class="text-[11px] text-amber-800">${json.reason || "ลองตรวจสอบเลข Job (เช่น 1-69) หรือกรอกเลข Request ของงานถอดโดยตรงครับ"}</div>
         </div>
       `;
       return;

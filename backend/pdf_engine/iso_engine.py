@@ -806,12 +806,17 @@ class IsoPdfEngine:
         def _wrap_px(text_val: str, max_w: float, size: float, bold: bool = False) -> List[str]:
             return self._wrap_text_px(text_val, max_w=max_w, size=size, bold=bold)
 
-        # Dynamic row layout: keep font size constant (9.5pt) and expand row height automatically when text wraps
+        # Dynamic row layout: keep font size constant (9.5pt), ALWAYS preserve 16 rows per page like the template,
+        # and expand smoothly into the unused ~95pt bottom whitespace (shifting the bottom report/signature block down
+        # as crisp vectors from the template) whenever wrapped rows need extra height!
         TABLE_TOP = 210.22
-        TABLE_BOTTOM = 490.64
-        TABLE_MAX_H = TABLE_BOTTOM - TABLE_TOP  # 280.42 pt
+        TABLE_BOTTOM_BASE = 490.64
+        TABLE_MAX_H_BASE = TABLE_BOTTOM_BASE - TABLE_TOP  # 280.42 pt (16 * 17.526)
+        MAX_BOTTOM_SHIFT = 92.0  # Safe shift above footer (692 + 92 = 784 < footer at 792.8)
+        TABLE_MAX_H_EXPANDED = TABLE_MAX_H_BASE + MAX_BOTTOM_SHIFT  # 372.42 pt
         BASE_ROW_H = 17.526
         LINE_STEP = 11.2
+        TARGET_ROWS_PER_PAGE = 16
         COL_XS = [50.36, 78.96, 223.74, 287.31, 315.91, 513.32, 541.92]
 
         prepared_rows = []
@@ -842,12 +847,12 @@ class IsoPdfEngine:
                 "row_h": row_h
             })
 
-        # Paginate prepared rows cleanly by cumulative height so every row stays readable and inside the table frame
+        # Paginate prepared rows cleanly up to 16 rows or expanded table height (372.42 pt)
         pages_rows: List[List[Dict[str, Any]]] = []
         cur_page_rows: List[Dict[str, Any]] = []
         cur_h = 0.0
         for row in prepared_rows:
-            if cur_page_rows and (cur_h + row["row_h"] > TABLE_MAX_H + 0.5):
+            if cur_page_rows and (len(cur_page_rows) >= TARGET_ROWS_PER_PAGE or (cur_h + row["row_h"] > TABLE_MAX_H_EXPANDED + 0.5)):
                 pages_rows.append(cur_page_rows)
                 cur_page_rows = [row]
                 cur_h = row["row_h"]
@@ -863,7 +868,6 @@ class IsoPdfEngine:
         template_doc = pymupdf.open(template)
         for _ in range(total_pages):
             doc.insert_pdf(template_doc, from_page=0, to_page=0)
-        template_doc.close()
 
         # Header fields (Rev.07: CUSTOMER, JOB No., PRODUCT, MODEL, Serial No.)
         req_no = _clean(data.get("request_no") or data.get("ticket_no"))
@@ -894,28 +898,59 @@ class IsoPdfEngine:
 
         for page_idx in range(total_pages):
             page = doc[page_idx]
+            page_rows = pages_rows[page_idx]
+            has_multiline = any(r["n_lines"] > 1 for r in page_rows)
 
-            # 0. Redact Page placeholder dots & signature date placeholders cleanly
+            # Calculate how much downward shift is needed so ALL 16 rows fit cleanly without empty bottom gap!
+            filled_h = sum(r["row_h"] for r in page_rows)
+            empty_rows_needed = max(0, TARGET_ROWS_PER_PAGE - len(page_rows))
+            desired_total_h = filled_h + (empty_rows_needed * BASE_ROW_H)
+            shift_y = 0.0
+            if has_multiline and desired_total_h > TABLE_MAX_H_BASE + 0.5:
+                shift_y = min(MAX_BOTTOM_SHIFT, desired_total_h - TABLE_MAX_H_BASE)
+            TABLE_BOTTOM = TABLE_BOTTOM_BASE + shift_y
+
+            # 0. Redact Page placeholder dots (and date placeholders if no shift; if shifted, we restamp bottom cleanly!)
             page.add_redact_annot(pymupdf.Rect(520.0, 21.0, 548.0, 36.5), fill=(1, 1, 1))
-            if inc_date:
-                page.add_redact_annot(pymupdf.Rect(142.0, 620.5, 210.0, 637.5), fill=(1, 1, 1))
-            if inc_approve_date:
-                page.add_redact_annot(pymupdf.Rect(142.0, 655.5, 210.0, 672.5), fill=(1, 1, 1))
-            if fin_date:
-                page.add_redact_annot(pymupdf.Rect(427.0, 620.5, 496.0, 637.5), fill=(1, 1, 1))
-            if fin_approve_date:
-                page.add_redact_annot(pymupdf.Rect(427.0, 655.5, 496.0, 672.5), fill=(1, 1, 1))
-            page.apply_redactions()
+            if shift_y > 0.5:
+                # White-out original table + original bottom block so we can expand table & restamp crisp vector bottom block
+                page.add_redact_annot(pymupdf.Rect(0.0, TABLE_TOP + 0.3, page.rect.width, 694.0 + shift_y), fill=(1, 1, 1))
+                page.apply_redactions()
+                # Stamp authentic vector bottom block (y=503..693) shifted smoothly down by shift_y!
+                src_clip = pymupdf.Rect(0.0, 503.0, page.rect.width, 693.0)
+                dst_rect = pymupdf.Rect(0.0, 503.0 + shift_y, page.rect.width, 693.0 + shift_y)
+                page.show_pdf_page(dst_rect, template_doc, 0, clip=src_clip)
+            else:
+                if inc_date:
+                    page.add_redact_annot(pymupdf.Rect(142.0, 620.5, 210.0, 637.5), fill=(1, 1, 1))
+                if inc_approve_date:
+                    page.add_redact_annot(pymupdf.Rect(142.0, 655.5, 210.0, 672.5), fill=(1, 1, 1))
+                if fin_date:
+                    page.add_redact_annot(pymupdf.Rect(427.0, 620.5, 496.0, 637.5), fill=(1, 1, 1))
+                if fin_approve_date:
+                    page.add_redact_annot(pymupdf.Rect(427.0, 655.5, 496.0, 672.5), fill=(1, 1, 1))
+                page.apply_redactions()
 
-            # Redraw crisp underlines where date placeholders were redacted
+            # If shifted, cleanly mask date placeholder underscores on the newly stamped bottom section
+            if shift_y > 0.5:
+                if inc_date:
+                    page.draw_rect(pymupdf.Rect(142.0, 620.5 + shift_y, 210.0, 637.5 + shift_y), color=None, fill=(1, 1, 1))
+                if inc_approve_date:
+                    page.draw_rect(pymupdf.Rect(142.0, 655.5 + shift_y, 210.0, 672.5 + shift_y), color=None, fill=(1, 1, 1))
+                if fin_date:
+                    page.draw_rect(pymupdf.Rect(427.0, 620.5 + shift_y, 496.0, 637.5 + shift_y), color=None, fill=(1, 1, 1))
+                if fin_approve_date:
+                    page.draw_rect(pymupdf.Rect(427.0, 655.5 + shift_y, 496.0, 672.5 + shift_y), color=None, fill=(1, 1, 1))
+
+            # Redraw crisp underlines where date placeholders were masked
             if inc_date:
-                page.draw_line(pymupdf.Point(143.0, 634.5), pymupdf.Point(208.0, 634.5), color=(0.0, 0.0, 0.0), width=0.5)
+                page.draw_line(pymupdf.Point(143.0, 634.5 + shift_y), pymupdf.Point(208.0, 634.5 + shift_y), color=(0.0, 0.0, 0.0), width=0.5)
             if inc_approve_date:
-                page.draw_line(pymupdf.Point(143.0, 669.5), pymupdf.Point(208.0, 669.5), color=(0.0, 0.0, 0.0), width=0.5)
+                page.draw_line(pymupdf.Point(143.0, 669.5 + shift_y), pymupdf.Point(208.0, 669.5 + shift_y), color=(0.0, 0.0, 0.0), width=0.5)
             if fin_date:
-                page.draw_line(pymupdf.Point(428.0, 634.5), pymupdf.Point(493.0, 634.5), color=(0.0, 0.0, 0.0), width=0.5)
+                page.draw_line(pymupdf.Point(428.0, 634.5 + shift_y), pymupdf.Point(493.0, 634.5 + shift_y), color=(0.0, 0.0, 0.0), width=0.5)
             if fin_approve_date:
-                page.draw_line(pymupdf.Point(428.0, 669.5), pymupdf.Point(493.0, 669.5), color=(0.0, 0.0, 0.0), width=0.5)
+                page.draw_line(pymupdf.Point(428.0, 669.5 + shift_y), pymupdf.Point(493.0, 669.5 + shift_y), color=(0.0, 0.0, 0.0), width=0.5)
 
             # Page X / Y
             self._insert_text(page, 522, 33.0, f"{page_idx + 1} / {total_pages}", size=9.0, bold=True)
@@ -927,12 +962,9 @@ class IsoPdfEngine:
             self._insert_text(page, 290, 173.0, p_model or "-", size=10.5, bold=True, max_w=68)
             self._insert_text(page, 407, 173.0, p_serial or "-", size=10.5, bold=True, max_w=133)
 
-            # 2. Parts Table — dynamically redrawn row heights with CONSTANT readable font size!
-            page_rows = pages_rows[page_idx]
-            has_multiline = any(r["n_lines"] > 1 for r in page_rows)
-
+            # 2. Parts Table — dynamically redrawn row heights with CONSTANT readable font size + FULL 16 rows!
             if has_multiline:
-                # Cover fixed 16-row grid interior with crisp white, then redraw exact column borders + expanded row lines
+                # Cover grid interior with crisp white, then redraw exact column borders + expanded row lines down to TABLE_BOTTOM
                 page.draw_rect(
                     pymupdf.Rect(COL_XS[0] + 0.3, TABLE_TOP + 0.3, COL_XS[-1] - 0.3, TABLE_BOTTOM - 0.3),
                     color=None,
@@ -984,18 +1016,20 @@ class IsoPdfEngine:
                 if has_multiline and y_cursor < TABLE_BOTTOM - 0.5:
                     page.draw_line(pymupdf.Point(COL_XS[0], y_cursor), pymupdf.Point(COL_XS[-1], y_cursor), color=(0, 0, 0), width=0.55)
 
-            # Fill remaining vertical height with clean blank rows down to TABLE_BOTTOM
+            # Fill remaining vertical height with clean blank rows (aiming for exact 16 total rows!) down to TABLE_BOTTOM
             if has_multiline:
                 remaining_h = TABLE_BOTTOM - y_cursor
-                if remaining_h > 14.0:
-                    n_empty = max(1, int(round(remaining_h / BASE_ROW_H)))
+                if remaining_h > 12.0:
+                    target_empty = max(1, TARGET_ROWS_PER_PAGE - len(page_rows))
+                    max_fit_empty = max(1, int(remaining_h / 13.5))
+                    n_empty = min(target_empty, max_fit_empty) if len(page_rows) < TARGET_ROWS_PER_PAGE else max(1, int(round(remaining_h / BASE_ROW_H)))
                     step_empty = remaining_h / n_empty
                     for ei in range(1, n_empty):
                         ey = y_cursor + ei * step_empty
                         page.draw_line(pymupdf.Point(COL_XS[0], ey), pymupdf.Point(COL_XS[-1], ey), color=(0, 0, 0), width=0.55)
 
-            # 3. Bottom Two Report Boxes (4 lines each: y=539.5, 557.0, 574.5, 592.0)
-            rep_ys = [539.5, 557.0, 574.5, 592.0]
+            # 3. Bottom Two Report Boxes (4 lines each: shifted by shift_y)
+            rep_ys = [539.5 + shift_y, 557.0 + shift_y, 574.5 + shift_y, 592.0 + shift_y]
             disp_inc = inc_report if inc_report else ("(มีต่อหน้าถัดไป...)" if page_idx < total_pages - 1 else "")
             if disp_inc:
                 for idx, nline in enumerate(self._wrap_text_px(disp_inc, max_w=228.0, size=9.5, bold=True)[:4]):
@@ -1004,31 +1038,33 @@ class IsoPdfEngine:
                 for idx, nline in enumerate(self._wrap_text_px(fin_report, max_w=245.0, size=9.5, bold=True)[:4]):
                     self._insert_text(page, 291.0, rep_ys[idx], nline, size=9.5, bold=True, max_w=247)
 
-            # 4. Bottom Request No. & Sign-offs (Incoming Left / Final Right)
+            # 4. Bottom Request No. & Sign-offs (Incoming Left / Final Right, shifted by shift_y)
             if inc_req:
-                self._insert_centered_text(page, 173.15, 611.2, inc_req, size=10.0, bold=True)
+                self._insert_centered_text(page, 173.15, 611.2 + shift_y, inc_req, size=10.0, bold=True)
             if fin_req:
-                self._insert_centered_text(page, 407.62, 611.2, fin_req, size=10.0, bold=True)
+                self._insert_centered_text(page, 407.62, 611.2 + shift_y, fin_req, size=10.0, bold=True)
 
             # Incoming Check By & Approve By (Left: name cx=86.5, date cx=176.0)
             if inc_tech:
-                self._insert_centered_text(page, 86.5, 632.5, inc_tech, size=10.0, bold=True)
+                self._insert_centered_text(page, 86.5, 632.5 + shift_y, inc_tech, size=10.0, bold=True)
             if inc_date:
-                self._insert_centered_text(page, 176.0, 632.5, inc_date, size=9.5, bold=True)
+                self._insert_centered_text(page, 176.0, 632.5 + shift_y, inc_date, size=9.5, bold=True)
             if inc_approve:
-                self._insert_centered_text(page, 86.5, 667.5, inc_approve, size=10.0, bold=True)
+                self._insert_centered_text(page, 86.5, 667.5 + shift_y, inc_approve, size=10.0, bold=True)
             if inc_approve_date:
-                self._insert_centered_text(page, 176.0, 667.5, inc_approve_date, size=9.5, bold=True)
+                self._insert_centered_text(page, 176.0, 667.5 + shift_y, inc_approve_date, size=9.5, bold=True)
 
             # Final Check By & Approve By (Right: name cx=359.5, date cx=461.0)
             if fin_tech:
-                self._insert_centered_text(page, 359.5, 632.5, fin_tech, size=10.0, bold=True)
+                self._insert_centered_text(page, 359.5, 632.5 + shift_y, fin_tech, size=10.0, bold=True)
             if fin_date:
-                self._insert_centered_text(page, 461.0, 632.5, fin_date, size=9.5, bold=True)
+                self._insert_centered_text(page, 461.0, 632.5 + shift_y, fin_date, size=9.5, bold=True)
             if fin_approve:
-                self._insert_centered_text(page, 359.5, 667.5, fin_approve, size=10.0, bold=True)
+                self._insert_centered_text(page, 359.5, 667.5 + shift_y, fin_approve, size=10.0, bold=True)
             if fin_approve_date:
-                self._insert_centered_text(page, 461.0, 667.5, fin_approve_date, size=9.5, bold=True)
+                self._insert_centered_text(page, 461.0, 667.5 + shift_y, fin_approve_date, size=9.5, bold=True)
+
+        template_doc.close()
 
         out_dir = os.path.dirname(output_path)
         if out_dir:

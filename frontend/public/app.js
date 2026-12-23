@@ -8844,11 +8844,12 @@ function addPartFromBom(bomIndex) {
 
   const partNo = (item.part_no && item.part_no !== "-") ? item.part_no : (itemNo ? `ITEM-${itemNo}` : "");
 
-  const desc = item.desc || item.description || "";
+  const desc = (item.desc || item.description || "").trim();
 
-  const mat = item.material || "";
+  const mat = (item.material || "").trim();
 
-  const fullDesc = mat ? `${desc} (${mat})` : desc;
+  // Keep part description clean (do NOT append giant multi-option material lists like Goulds alloy catalogs)
+  const fullDesc = desc || mat;
 
 
 

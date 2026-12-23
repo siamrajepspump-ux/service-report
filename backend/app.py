@@ -3712,19 +3712,9 @@ if os.path.exists(FRONTEND_DIR):
 
     @app.get("/v2")
     @app.get("/v2/")
-    def serve_v2_preview_no_cache():
-        v2_path = os.path.join(FRONTEND_DIR, "v2", "index.html")
-        if not os.path.exists(v2_path):
-            raise HTTPException(status_code=404, detail="v2 preview not found")
-        return FileResponse(
-            v2_path,
-            media_type="text/html",
-            headers={
-                "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
-                "Pragma": "no-cache",
-                "Expires": "0",
-            },
-        )
+    def serve_v2_redirect_to_prod():
+        from fastapi.responses import RedirectResponse
+        return RedirectResponse(url="/", status_code=302)
 
     app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="static")
 

@@ -426,6 +426,75 @@ function syncEquipmentFromFormToPumpSet(inst) {
   }
 }
 
+// Bidirectional sign-off field mapping between FM-EPS-25 (รายการเปลี่ยนชิ้นส่วน) and FM-EPS-31 (Inspection)
+// Strictly isolated within the SAME Pump Set (pumpSetId)
+const PARTS_INSP_SIGNOFF_PAIRS = [
+  // Incoming Check
+  ["parts_incoming_req_no", "insp_incoming_req_no"],
+  ["parts_incoming_tech", "tech_incoming_name"],
+  ["parts_incoming_date", "insp_incoming_date"],
+  ["parts_incoming_approve", "approve_incoming_name"],
+  ["parts_incoming_approve_date", "insp_approve_incoming_date"],
+  // Final Check
+  ["parts_final_req_no", "insp_final_req_no"],
+  ["parts_final_tech", "tech_final_name"],
+  ["parts_final_date", "insp_final_date"],
+  ["parts_final_approve", "approve_final_name"],
+  ["parts_final_approve_date", "insp_approve_final_date"]
+];
+
+function syncSignoffsBetweenPartsAndInspection(inst, prevData) {
+  if (!inst || !inst.data || !inst.pumpSetId) return;
+  if (inst.code !== "FM-EPS-25" && inst.code !== "FM-EPS-31") return;
+  const isParts = inst.code === "FM-EPS-25";
+  const sibCode = isParts ? "FM-EPS-31" : "FM-EPS-25";
+  const siblings = (state.packageInstances || []).filter(
+    s => s && s.id !== inst.id && s.code === sibCode && s.pumpSetId === inst.pumpSetId
+  );
+  if (siblings.length === 0) return;
+
+  siblings.forEach(sib => {
+    if (!sib.data) sib.data = {};
+    PARTS_INSP_SIGNOFF_PAIRS.forEach(([k25, k31]) => {
+      const srcKey = isParts ? k25 : k31;
+      const dstKey = isParts ? k31 : k25;
+      const prevVal = String(prevData?.[srcKey] ?? "").trim();
+      const newVal = String(inst.data?.[srcKey] ?? "").trim();
+      const sibVal = String(sib.data?.[dstKey] ?? "").trim();
+
+      if (newVal !== prevVal) {
+        // Explicit user edit or clear -> propagate directly to sibling
+        sib.data[dstKey] = newVal;
+      } else if (newVal !== "" && sibVal === "") {
+        // Backfill blank sibling field from already-filled source
+        sib.data[dstKey] = newVal;
+      }
+    });
+  });
+}
+
+function backfillEmptySignoffsFromSibling(inst, preferSiblingNonEmpty = false) {
+  if (!inst || !inst.pumpSetId) return;
+  if (inst.code !== "FM-EPS-25" && inst.code !== "FM-EPS-31") return;
+  const isParts = inst.code === "FM-EPS-25";
+  const sibCode = isParts ? "FM-EPS-31" : "FM-EPS-25";
+  const sib = (state.packageInstances || []).find(
+    s => s && s.id !== inst.id && s.code === sibCode && s.pumpSetId === inst.pumpSetId && s.data
+  );
+  if (!sib) return;
+  if (!inst.data) inst.data = {};
+
+  PARTS_INSP_SIGNOFF_PAIRS.forEach(([k25, k31]) => {
+    const dstKey = isParts ? k25 : k31;
+    const srcKey = isParts ? k31 : k25;
+    const sibVal = String(sib.data?.[srcKey] ?? "").trim();
+    const curVal = String(inst.data?.[dstKey] ?? "").trim();
+    if (sibVal !== "" && (preferSiblingNonEmpty || curVal === "")) {
+      inst.data[dstKey] = sibVal;
+    }
+  });
+}
+
 function togglePumpProfileCard() {
   state.pumpProfileCollapsed = !state.pumpProfileCollapsed;
   renderPumpProfileCard();
@@ -2094,6 +2163,10 @@ function closeAddFormModal() {
 
 
 function addFormToPackage(code, customLabel = "") {
+  // Flush active form edits into memory before reading sibling data for the new form
+  if (state.activeInstanceId && typeof saveCurrentActiveInstanceData === "function") {
+    saveCurrentActiveInstanceData(true);
+  }
   const activePs = ensurePumpSetsInitialized();
   const isJob = isJobLevelCode(code);
 
@@ -2266,6 +2339,9 @@ function addFormToPackage(code, customLabel = "") {
   // Pre-fill all Pump/Motor/Gear data automatically from the active Pump Set!
   if (!isJob) {
     applyPumpProfileToInstanceData(newInst, activePs);
+    if (code === "FM-EPS-25" || code === "FM-EPS-31") {
+      backfillEmptySignoffsFromSibling(newInst, true);
+    }
   }
 
   state.packageInstances.push(newInst);
@@ -2673,6 +2749,8 @@ function saveCurrentActiveInstanceData(skipAutoSchedule = false) {
   const activeInst = state.packageInstances.find(i => i.id === state.activeInstanceId);
 
   if (!activeInst) return;
+
+  const prevActiveData = activeInst.data ? { ...activeInst.data } : {};
 
 
 
@@ -3411,6 +3489,9 @@ function saveCurrentActiveInstanceData(skipAutoSchedule = false) {
   // Sync edited equipment fields back to the active Pump Set & its sibling forms
   syncEquipmentFromFormToPumpSet(activeInst);
 
+  // Sync Incoming & Final technician/approver sign-offs bidirectionally between FM-EPS-25 and FM-EPS-31 in the same Pump Set
+  syncSignoffsBetweenPartsAndInspection(activeInst, prevActiveData);
+
   // Debounced auto-sync to localStorage so UI clicks and tab switches remain instant (0ms)
   if (!skipAutoSchedule) {
     scheduleAutoSaveDraft();
@@ -3553,6 +3634,7 @@ function loadInstanceDataIntoDom(inst) {
 
 
   if (inst.code === "FM-EPS-31") {
+    backfillEmptySignoffsFromSibling(inst, false);
 
     const sheetBrandInput = document.getElementById("insp_sheet_brand");
 
@@ -3720,28 +3802,16 @@ function loadInstanceDataIntoDom(inst) {
 
       }
 
-      if (inst.data.tech_incoming_name) {
-        if (typeof syncTechField === "function") syncTechField("insp_tech_incoming", inst.data.tech_incoming_name);
-        else { const el = document.getElementById("insp_tech_incoming"); if (el) el.value = inst.data.tech_incoming_name; }
-      }
-
-      if (inst.data.tech_final_name) {
-        if (typeof syncTechField === "function") syncTechField("insp_tech_final", inst.data.tech_final_name);
-        else { const el = document.getElementById("insp_tech_final"); if (el) el.value = inst.data.tech_final_name; }
-      }
-
-      if (inst.data.approve_incoming_name) {
-        if (typeof syncTechField === "function") syncTechField("insp_approve_incoming", inst.data.approve_incoming_name);
-        else { const el = document.getElementById("insp_approve_incoming"); if (el) el.value = inst.data.approve_incoming_name; }
+      if (typeof syncTechField === "function") {
+        syncTechField("insp_tech_incoming", inst.data.tech_incoming_name || "");
+        syncTechField("insp_tech_final", inst.data.tech_final_name || "");
+        syncTechField("insp_approve_incoming", inst.data.approve_incoming_name || "");
+        syncTechField("insp_approve_final", inst.data.approve_final_name || "");
       } else {
-        if (typeof syncTechField === "function") syncTechField("insp_approve_incoming", "");
-      }
-
-      if (inst.data.approve_final_name) {
-        if (typeof syncTechField === "function") syncTechField("insp_approve_final", inst.data.approve_final_name);
-        else { const el = document.getElementById("insp_approve_final"); if (el) el.value = inst.data.approve_final_name; }
-      } else {
-        if (typeof syncTechField === "function") syncTechField("insp_approve_final", "");
+        const elIn = document.getElementById("insp_tech_incoming"); if (elIn) elIn.value = inst.data.tech_incoming_name || "";
+        const elFi = document.getElementById("insp_tech_final"); if (elFi) elFi.value = inst.data.tech_final_name || "";
+        const elApIn = document.getElementById("insp_approve_incoming"); if (elApIn) elApIn.value = inst.data.approve_incoming_name || "";
+        const elApFi = document.getElementById("insp_approve_final"); if (elApFi) elApFi.value = inst.data.approve_final_name || "";
       }
 
       const defInspReq = state.currentTicket?.TicketNo || document.getElementById("sr_request_no")?.value || "";
@@ -3756,6 +3826,17 @@ function loadInstanceDataIntoDom(inst) {
     } else {
       const defInspReq = state.currentTicket?.TicketNo || document.getElementById("sr_request_no")?.value || "";
       const todayInspIso = new Date().toISOString().split("T")[0];
+      if (typeof syncTechField === "function") {
+        syncTechField("insp_tech_incoming", inst.data?.tech_incoming_name || "");
+        syncTechField("insp_tech_final", inst.data?.tech_final_name || "");
+        syncTechField("insp_approve_incoming", inst.data?.approve_incoming_name || "");
+        syncTechField("insp_approve_final", inst.data?.approve_final_name || "");
+      } else {
+        const elIn = document.getElementById("insp_tech_incoming"); if (elIn) elIn.value = inst.data?.tech_incoming_name || "";
+        const elFi = document.getElementById("insp_tech_final"); if (elFi) elFi.value = inst.data?.tech_final_name || "";
+        const elApIn = document.getElementById("insp_approve_incoming"); if (elApIn) elApIn.value = inst.data?.approve_incoming_name || "";
+        const elApFi = document.getElementById("insp_approve_final"); if (elApFi) elApFi.value = inst.data?.approve_final_name || "";
+      }
       if (document.getElementById("insp_incoming_req_no")) document.getElementById("insp_incoming_req_no").value = inst.data?.insp_incoming_req_no || defInspReq;
       if (document.getElementById("insp_final_req_no")) document.getElementById("insp_final_req_no").value = inst.data?.insp_final_req_no || "";
       if (document.getElementById("insp_incoming_date")) document.getElementById("insp_incoming_date").value = inst.data?.insp_incoming_date || todayInspIso;
@@ -3806,6 +3887,7 @@ function loadInstanceDataIntoDom(inst) {
     }
 
   } else if (inst.code === "FM-EPS-25") {
+    backfillEmptySignoffsFromSibling(inst, false);
 
     const sheetModelInput = document.getElementById("parts_sheet_model");
 
@@ -4009,6 +4091,9 @@ function loadInstanceDataIntoDom(inst) {
       const defReqNo = state.currentTicket?.TicketNo || document.getElementById("sr_request_no")?.value || "";
       if (document.getElementById("parts_incoming_req_no")) document.getElementById("parts_incoming_req_no").value = inst.data?.parts_incoming_req_no || defReqNo;
       if (document.getElementById("parts_incoming_date")) document.getElementById("parts_incoming_date").value = inst.data?.parts_incoming_date || todayIso;
+      if (document.getElementById("parts_incoming_approve_date")) document.getElementById("parts_incoming_approve_date").value = inst.data?.parts_incoming_approve_date || "";
+      if (document.getElementById("parts_final_date")) document.getElementById("parts_final_date").value = inst.data?.parts_final_date || "";
+      if (document.getElementById("parts_final_approve_date")) document.getElementById("parts_final_approve_date").value = inst.data?.parts_final_approve_date || "";
       if (document.getElementById("parts_incoming_report")) document.getElementById("parts_incoming_report").value = inst.data?.parts_incoming_report || "";
       if (document.getElementById("parts_final_report")) document.getElementById("parts_final_report").value = inst.data?.parts_final_report || "";
       if (document.getElementById("parts_final_req_no")) document.getElementById("parts_final_req_no").value = inst.data?.parts_final_req_no || "";

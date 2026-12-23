@@ -6371,7 +6371,7 @@ async function selectTicket(ticketNo) {
 
     const bannerDetailWrap = document.getElementById("bannerDetailWrap");
     const bannerDetailEl = document.getElementById("bannerDetail");
-    const detailVal = String(t.Detail || t["Detail of work"] || t.ProblemDetail || "").trim();
+    const detailVal = String(t.ProblemDetail || t.Description || t.Detail || t["Detail of work"] || "").trim();
     if (bannerDetailWrap && bannerDetailEl) {
       if (detailVal && detailVal !== "-") {
         bannerDetailEl.innerText = detailVal;
@@ -11394,7 +11394,7 @@ function extractClientJobHint(detailStr) {
 
 async function checkAutoDisassemblyCarryOver(ticketObj, activeReqNo) {
   try {
-    const det = String(ticketObj?.Detail || "").trim();
+    const det = String(ticketObj?.ProblemDetail || ticketObj?.Description || ticketObj?.Detail || ticketObj?.["Detail of work"] || "").trim();
     const jobHint = extractClientJobHint(det);
     const isAssembly = det.includes("ประกอบ");
     if (!jobHint || !isAssembly) return;
@@ -11455,7 +11455,7 @@ function openImportDisassemblyModal() {
     resBox.innerHTML = "";
     resBox.classList.add("hidden");
   }
-  const curDetail = state.currentTicket?.Detail || "";
+  const curDetail = String(state.currentTicket?.ProblemDetail || state.currentTicket?.Description || state.currentTicket?.Detail || state.currentTicket?.["Detail of work"] || "").trim();
   const hint = extractClientJobHint(curDetail);
   if (input) {
     input.value = hint || "";

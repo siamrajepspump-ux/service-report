@@ -2052,6 +2052,16 @@ def _extract_job_keys_from_report_data(data: Dict[str, Any], crm_detail: str = "
     return keys
 
 
+def _get_crm_detail(crm_info: Optional[Dict[str, Any]]) -> str:
+    if not isinstance(crm_info, dict):
+        return ""
+    for k in ("ProblemDetail", "Description", "Detail", "Detail of work"):
+        v = str(crm_info.get(k) or "").strip()
+        if v and v not in ("-", "nan", "none", "None"):
+            return v
+    return ""
+
+
 def _build_disassembly_carryover(source_ticket: str, data: Dict[str, Any], crm_info: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Extracts FM-EPS-25 + FM-EPS-31 + Pump Profile from a Disassembly ticket ready for Final assembly carry-over."""
     crm_info = crm_info or {}
@@ -2122,7 +2132,7 @@ def _build_disassembly_carryover(source_ticket: str, data: Dict[str, Any], crm_i
         "gear_serial": _pick(ps0.get("gear_serial"), data.get("gear_serial")),
     }
 
-    crm_detail = str(crm_info.get("Detail") or data.get("job_detail") or "").strip()
+    crm_detail = _get_crm_detail(crm_info) or str(data.get("job_detail") or "").strip()
     job_keys = _extract_job_keys_from_report_data(data, crm_detail)
     canonical_job = job_keys[0] if job_keys else _pick(raw_25.get("parts_job_no"), data.get("parts_job_no"), data.get("job_no"))
 
@@ -2159,7 +2169,7 @@ def _build_disassembly_carryover(source_ticket: str, data: Dict[str, Any], crm_i
             fm31_clean["measurements"] = clean_meas
         if not _pick(fm31_clean.get("insp_incoming_req_no")):
             fm31_clean["insp_incoming_req_no"] = source_ticket
-        for fk in ("insp_final_req_no", "insp_tech_final", "insp_final_date", "insp_approve_final", "insp_approve_final_date"):
+        for fk in ("insp_final_req_no", "insp_tech_final", "tech_final_name", "insp_final_date", "insp_approve_final", "approve_final_name", "insp_approve_final_date"):
             fm31_clean[fk] = ""
 
     return {
@@ -2257,7 +2267,7 @@ def lookup_disassembly_report(
             if not d:
                 continue
             c_info = crm_by_req.get(t_no, {})
-            keys = _extract_job_keys_from_report_data(d, str(c_info.get("Detail") or ""))
+            keys = _extract_job_keys_from_report_data(d, _get_crm_detail(c_info))
             if target_job_key in keys:
                 carried = _build_disassembly_carryover(t_no, d, c_info)
                 if carried["has_fm25"] or carried["has_fm31"]:
@@ -2270,19 +2280,21 @@ def lookup_disassembly_report(
     for rno, t_crm in crm_by_req.items():
         if not rno or rno == ex_ticket or rno in seen_tickets:
             continue
-        det = str(t_crm.get("Detail") or "")
+        det = _get_crm_detail(t_crm)
         if _extract_job_key(det) == target_job_key:
-            sc = _score_candidate(rno, det, str(t_crm.get("Customer") or ""), True, True)
+            sc = _score_candidate(rno, det, str(t_crm.get("Customer") or t_crm.get("Organization Name") or ""), True, True)
             crm_matching_reqs.append((sc, rno))
 
-    # Also check GAS reports list in case a job was saved on cloud without CRM match
+    # Also check GAS reports list (both direct detail match AND fallback scan if Job No. was only typed inside FM-EPS-25)
+    cloud_reports_list: List[Dict[str, Any]] = []
     try:
         cloud_info = gas_sync.list_reports_from_gas()
-        for cr in cloud_info.get("reports", []):
+        cloud_reports_list = cloud_info.get("reports", []) or []
+        for cr in cloud_reports_list:
             rno = str(cr.get("ticket_no") or "").strip()
             if not rno or rno == ex_ticket or rno in seen_tickets:
                 continue
-            det = str(cr.get("job_detail") or cr.get("detail") or "")
+            det = str(cr.get("job_detail") or cr.get("detail") or "") or _get_crm_detail(crm_by_req.get(rno))
             if _extract_job_key(det) == target_job_key:
                 if all(x[1] != rno for x in crm_matching_reqs):
                     sc = _score_candidate(rno, det, str(cr.get("customer") or ""), True, True)
@@ -2291,7 +2303,7 @@ def lookup_disassembly_report(
         pass
 
     crm_matching_reqs.sort(key=lambda x: (-x[0], x[1]))
-    for _, rno in crm_matching_reqs[:5]:
+    for _, rno in crm_matching_reqs[:8]:
         d = _load_ticket_saved_json(rno, allow_cloud=True)
         if not d:
             continue
@@ -2300,6 +2312,38 @@ def lookup_disassembly_report(
             sc = _score_candidate(rno, carried["source_detail"], carried["source_customer"], carried["has_fm25"], carried["has_fm31"])
             candidate_tickets.append((sc, rno, carried))
             seen_tickets.add(rno)
+
+    # 2C. Cloud fallback: if still not found (e.g. Render restarted & Job No. was entered only inside FM-EPS-25 JOB NO., not CRM Detail),
+    # inspect recent cloud reports containing FM-EPS-25 or FM-EPS-31 (prioritizing matching customer first).
+    if not candidate_tickets and cloud_reports_list:
+        fallback_cloud: List[Tuple[int, str]] = []
+        for cr in cloud_reports_list:
+            rno = str(cr.get("ticket_no") or "").strip()
+            if not rno or rno == ex_ticket or rno in seen_tickets:
+                continue
+            forms_str = str(cr.get("forms_included") or "")
+            if "FM-EPS-25" not in forms_str and "FM-EPS-31" not in forms_str:
+                continue
+            c_name = str(cr.get("customer") or "")
+            sc = 0
+            if cust_hint and c_name and (cust_hint[:10] in c_name.lower() or c_name.lower()[:10] in cust_hint):
+                sc += 30
+            if "FM-EPS-25" in forms_str and "FM-EPS-31" in forms_str:
+                sc += 10
+            fallback_cloud.append((sc, rno))
+        fallback_cloud.sort(key=lambda x: (-x[0], x[1]))
+        for _, rno in fallback_cloud[:12]:
+            d = _load_ticket_saved_json(rno, allow_cloud=True)
+            if not d:
+                continue
+            c_info = crm_by_req.get(rno, {})
+            keys = _extract_job_keys_from_report_data(d, _get_crm_detail(c_info))
+            if target_job_key in keys:
+                carried = _build_disassembly_carryover(rno, d, c_info)
+                if carried["has_fm25"] or carried["has_fm31"]:
+                    sc = _score_candidate(rno, carried["source_detail"], carried["source_customer"], carried["has_fm25"], carried["has_fm31"])
+                    candidate_tickets.append((sc, rno, carried))
+                    seen_tickets.add(rno)
 
     if not candidate_tickets:
         return {

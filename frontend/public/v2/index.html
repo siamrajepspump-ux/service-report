@@ -2480,7 +2480,7 @@
 
             <div class="text-[11px] text-slate-500">
 
-              ⚡ เกณฑ์มิลลิเมตร (mm) ถูกแปลงอัตโนมัติจากหน่วยนิ้ว ($inch \times 25.4$)
+              ⚡ เกณฑ์มิลลิเมตร (mm) ถูกแปลงอัตโนมัติจากหน่วยนิ้ว (นิ้ว × 25.4)
 
             </div>
 
@@ -2488,15 +2488,15 @@
 
 
 
-          <!-- Specific Pump Identity for this Inspection Sheet -->
+          <!-- Specific Pump Identity for this Inspection Sheet (Rev.10 exact fields only) -->
 
           <div class="mt-3 pt-3 border-t border-slate-200">
 
-            <div class="grid grid-cols-1 sm:grid-cols-5 gap-3 text-xs">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
 
               <div>
 
-                <label class="block text-slate-700 font-medium mb-1">ยี่ห้อปั๊มเฉพาะใบนี้ (Pump Brand):</label>
+                <label class="block text-slate-700 font-medium mb-1">ยี่ห้อปั๊ม (Pump Brand):</label>
 
                 <input type="text" id="insp_sheet_brand" placeholder="เช่น VIKING, EBARA" onchange="onInspSheetBrandChange(this.value)" class="w-full px-2.5 py-1.5 border rounded-lg focus:ring-2 focus:ring-red-500 text-xs bg-white font-semibold">
 
@@ -2504,7 +2504,7 @@
 
               <div>
 
-                <label class="block text-slate-700 font-medium mb-1">รุ่นปั๊มเฉพาะใบนี้ (Pump Model):</label>
+                <label class="block text-slate-700 font-medium mb-1">รุ่นปั๊ม (Pump Model):</label>
 
                 <input type="text" id="insp_sheet_model" placeholder="เช่น H4124A" onchange="onInspSheetModelChange(this.value)" class="w-full px-2.5 py-1.5 border rounded-lg focus:ring-2 focus:ring-red-500 text-xs bg-white font-semibold">
 
@@ -2512,28 +2512,18 @@
 
               <div>
 
-                <label class="block text-slate-700 font-medium mb-1">หมายเลขเครื่องเฉพาะใบนี้ (Serial No.):</label>
+                <label class="block text-slate-700 font-medium mb-1">หมายเลขเครื่อง (Serial No.):</label>
 
                 <input type="text" id="insp_sheet_serial" placeholder="เช่น S/N 12345" class="w-full px-2.5 py-1.5 border rounded-lg focus:ring-2 focus:ring-red-500 text-xs bg-white font-semibold">
 
               </div>
 
-              <div>
+            </div>
 
-                <label class="block text-slate-700 font-medium mb-1">รหัสเครื่องจักร / Tag No.:</label>
-
-                <input type="text" id="insp_sheet_code" placeholder="เช่น P-101A" class="w-full px-2.5 py-1.5 border rounded-lg focus:ring-2 focus:ring-red-500 text-xs bg-white font-semibold">
-
-              </div>
-
-              <div>
-
-                <label class="block text-slate-700 font-medium mb-1">วันที่ตรวจวัด (Date - ว/ด/ป):</label>
-
-                <input type="text" id="insp_sheet_date" placeholder="เช่น 29/10/2026" class="w-full px-2.5 py-1.5 border rounded-lg focus:ring-2 focus:ring-red-500 text-xs bg-white font-semibold">
-
-              </div>
-
+            <!-- Hidden legacy fields not on FM-EPS-31 Rev.10 PDF (kept for JS compatibility) -->
+            <div class="hidden">
+              <input type="text" id="insp_sheet_code">
+              <input type="text" id="insp_sheet_date">
             </div>
 
           </div>
@@ -2798,7 +2788,7 @@
 
 
 
-          <!-- ข้อมูลหัวกระดาษเอกสารประจำใบนี้ (FM-EPS-25 Header Information) -->
+          <!-- ข้อมูลหัวกระดาษเอกสารประจำใบนี้ (FM-EPS-25 Rev.07 exact fields only) -->
 
           <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 mb-4 space-y-3">
 
@@ -2808,128 +2798,65 @@
 
                 <i data-lucide="file-text" class="w-4 h-4 text-red-600"></i>
 
-                <span class="font-bold text-xs text-slate-800 uppercase tracking-tight">ข้อมูลหัวกระดาษเอกสาร (FM-EPS-25 Header Information)</span>
+                <span class="font-bold text-xs text-slate-800 uppercase tracking-tight">ข้อมูลหัวกระดาษเอกสาร (FM-EPS-25 Header)</span>
 
               </div>
 
-              <div class="flex items-center space-x-2">
+              <button type="button" onclick="copyHeaderToPartsFromSR()" class="px-2.5 py-1 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-lg text-xs font-semibold flex items-center space-x-1 transition cursor-pointer" title="คัดลอกข้อมูลลูกค้าจาก Service Report">
 
-                <button type="button" onclick="copyHeaderToPartsFromSR()" class="px-2.5 py-1 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-lg text-xs font-semibold flex items-center space-x-1 transition cursor-pointer" title="คัดลอกข้อมูลลูกค้าจาก Service Report">
+                <i data-lucide="copy" class="w-3.5 h-3.5"></i>
 
-                  <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                <span>คัดลอกจาก Service Report</span>
 
-                  <span>คัดลอกจาก Service Report</span>
-
-                </button>
-
-                <span class="text-[11px] text-slate-500 font-medium">ระบุ Job No., I/O No. และข้อมูลหัวกระดาษเองได้อิสระ</span>
-
-              </div>
+              </button>
 
             </div>
 
+            <!-- Only fields present on FM-EPS-25 Rev.07: CUSTOMER, JOB No., MODEL, Serial No. (PRODUCT comes from Brand below) -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
 
+              <div>
 
-            <!-- Job No, I/O No, Date -->
+                <label class="block font-semibold text-slate-700 mb-1">ชื่อลูกค้า (CUSTOMER) :</label>
 
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                <input type="text" id="parts_customer" placeholder="ชื่อลูกค้า / บริษัท" class="w-full px-2.5 py-1.5 border rounded-lg focus:ring-2 focus:ring-red-500 bg-white text-xs font-medium">
+
+              </div>
 
               <div>
 
                 <label class="block font-semibold text-slate-700 mb-1">JOB NO. (เลขที่งาน) :</label>
 
-                <input type="text" id="parts_job_no" placeholder="เช่น JOB-67-0123 (ระบุเอง)" class="w-full px-2.5 py-1.5 border rounded-lg focus:ring-2 focus:ring-red-500 bg-white font-mono font-bold text-xs text-slate-800">
+                <input type="text" id="parts_job_no" placeholder="เช่น 215/69" class="w-full px-2.5 py-1.5 border rounded-lg focus:ring-2 focus:ring-red-500 bg-white font-mono font-bold text-xs text-slate-800">
 
               </div>
 
               <div>
 
-                <label class="block font-semibold text-slate-700 mb-1">I/O NO. (Internal Order) :</label>
+                <label class="block font-semibold text-slate-700 mb-1">รุ่นปั๊ม (MODEL) :</label>
 
-                <input type="text" id="parts_io_no" placeholder="เช่น IO-67-0123 (ระบุเอง)" class="w-full px-2.5 py-1.5 border rounded-lg focus:ring-2 focus:ring-red-500 bg-white font-mono font-bold text-xs text-slate-800">
+                <input type="text" id="parts_sheet_model" placeholder="เช่น H4124A" class="w-full px-2.5 py-1.5 border rounded-lg focus:ring-2 focus:ring-red-500 text-xs bg-white font-semibold">
 
               </div>
 
               <div>
 
-                <label class="block font-semibold text-slate-700 mb-1">วันที่เอกสาร (Date) :</label>
+                <label class="block font-semibold text-slate-700 mb-1">หมายเลขเครื่อง (Serial No.) :</label>
 
-                <input type="text" id="parts_sheet_date" placeholder="วว/ดด/ปปปป" class="w-full px-2.5 py-1.5 border rounded-lg focus:ring-2 focus:ring-red-500 bg-white font-mono text-xs text-slate-800">
+                <input type="text" id="parts_sheet_serial" placeholder="เช่น S/N 12345" class="w-full px-2.5 py-1.5 border rounded-lg focus:ring-2 focus:ring-red-500 text-xs bg-white font-semibold">
 
               </div>
 
             </div>
 
-
-
-            <!-- Customer, Plant, Contact Person, Tel -->
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 text-xs pt-2 border-t border-slate-200/60">
-
-              <div>
-
-                <label class="block font-medium text-slate-700 mb-1">ชื่อลูกค้า (Customer) :</label>
-
-                <input type="text" id="parts_customer" placeholder="ชื่อลูกค้า / บริษัท (ระบุเอง)" class="w-full px-2.5 py-1.5 border rounded-lg focus:ring-2 focus:ring-red-500 bg-white text-xs">
-
-              </div>
-
-              <div>
-
-                <label class="block font-medium text-slate-700 mb-1">สถานที่/หน่วยงาน (Plant) :</label>
-
-                <input type="text" id="parts_plant" placeholder="โรงงาน / สถานที่ (ระบุเอง)" class="w-full px-2.5 py-1.5 border rounded-lg focus:ring-2 focus:ring-red-500 bg-white text-xs">
-
-              </div>
-
-              <div>
-
-                <label class="block font-medium text-slate-700 mb-1">ผู้ติดต่อ (Contact Person) :</label>
-
-                <input type="text" id="parts_contact_person" placeholder="ชื่อผู้ติดต่อ (ระบุเอง)" class="w-full px-2.5 py-1.5 border rounded-lg focus:ring-2 focus:ring-red-500 bg-white text-xs">
-
-              </div>
-
-              <div>
-
-                <label class="block font-medium text-slate-700 mb-1">เบอร์โทรศัพท์ (Tel) :</label>
-
-                <input type="text" id="parts_contact_no" placeholder="เบอร์โทรศัพท์" class="w-full px-2.5 py-1.5 border rounded-lg focus:ring-2 focus:ring-red-500 bg-white text-xs">
-
-              </div>
-
-            </div>
-
-
-
-            <!-- Equipment Info: Model, Serial, Tag -->
-
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs pt-2 border-t border-slate-200/60">
-
-              <div>
-
-                <label class="block text-slate-600 font-medium mb-1">รุ่นปั๊มเฉพาะใบนี้ (Model):</label>
-
-                <input type="text" id="parts_sheet_model" placeholder="เช่น H4124A (กรอกเอง)" class="w-full px-2.5 py-1.5 border rounded-lg focus:ring-2 focus:ring-red-500 text-xs bg-white font-medium">
-
-              </div>
-
-              <div>
-
-                <label class="block text-slate-600 font-medium mb-1">หมายเลขเครื่องเฉพาะใบนี้ (Serial No.):</label>
-
-                <input type="text" id="parts_sheet_serial" placeholder="เช่น S/N 12345 (กรอกเอง)" class="w-full px-2.5 py-1.5 border rounded-lg focus:ring-2 focus:ring-red-500 text-xs bg-white font-medium">
-
-              </div>
-
-              <div>
-
-                <label class="block text-slate-600 font-medium mb-1">รหัสเครื่องจักร / Tag No.:</label>
-
-                <input type="text" id="parts_sheet_code" placeholder="เช่น P-101A (กรอกเอง)" class="w-full px-2.5 py-1.5 border rounded-lg focus:ring-2 focus:ring-red-500 text-xs bg-white font-medium">
-
-              </div>
-
+            <!-- Hidden legacy Rev.06 fields not on FM-EPS-25 Rev.07 PDF (kept for JS compatibility) -->
+            <div class="hidden">
+              <input type="text" id="parts_io_no">
+              <input type="text" id="parts_sheet_date">
+              <input type="text" id="parts_plant">
+              <input type="text" id="parts_contact_person">
+              <input type="text" id="parts_contact_no">
+              <input type="text" id="parts_sheet_code">
             </div>
 
           </div>

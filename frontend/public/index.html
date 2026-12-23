@@ -810,6 +810,28 @@
 
           </div>
 
+          <!-- FM-EPS-33 -->
+
+          <div onclick="addFormToPackage('FM-EPS-33')" class="p-4 bg-slate-50 hover:bg-teal-50/70 border border-slate-200 hover:border-teal-400 rounded-xl transition cursor-pointer group shadow-sm flex flex-col justify-between">
+
+            <div>
+
+              <div class="flex items-center justify-between mb-2">
+
+                <span class="bg-teal-600 text-white text-xs font-bold px-2 py-0.5 rounded">FM-EPS-33</span>
+
+                <span class="text-[11px] text-teal-600 font-semibold group-hover:underline">+ เลือกใบนี้</span>
+
+              </div>
+
+              <h4 class="font-bold text-xs sm:text-sm text-slate-800 group-hover:text-teal-700">ใบส่งสินค้า Internal</h4>
+
+              <p class="text-[11px] text-slate-500 mt-1 leading-relaxed">ใบส่งมอบสินค้าภายใน (ต้นขั้ว-คู่ฉบับ 2 ส่วน/แผ่น) พร้อมช่องเซ็นชื่อผู้รับ</p>
+
+            </div>
+
+          </div>
+
         </div>
 
       </div>
@@ -3501,6 +3523,188 @@
 
 
 
+      <!-- ================= PANEL 5B: FM-EPS-33 INTERNAL DELIVERY NOTE ================= -->
+
+      <div id="panel-FM-EPS-33" class="package-form-panel space-y-6 hidden">
+
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+
+          <div class="bg-slate-100/80 px-5 py-3 border-b flex flex-wrap items-center justify-between gap-2 cursor-pointer" onclick="toggleSection('sec-fm-33')">
+
+            <div class="flex items-center space-x-2">
+
+              <span class="bg-teal-600 text-white text-xs font-bold px-2 py-0.5 rounded">FM-EPS-33</span>
+
+              <span class="font-bold text-slate-800">ใบส่งสินค้า Internal (Rev.07, 04/01/70)</span>
+
+            </div>
+
+            <div class="flex items-center space-x-2">
+
+              <span class="text-[11px] text-teal-800 bg-teal-50 border border-teal-200 px-2.5 py-0.5 rounded-full font-semibold">พิมพ์ 2 ส่วน (ครึ่งบน-ครึ่งล่าง) อัตโนมัติ</span>
+
+              <i data-lucide="chevron-down" id="sec-fm-33-icon" class="w-5 h-5 text-slate-500"></i>
+
+            </div>
+
+          </div>
+
+          <div id="sec-fm-33" class="p-4 sm:p-5 space-y-5 text-xs">
+
+            <!-- Header & Equipment Info -->
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+              <div class="flex items-center justify-between border-b border-slate-200 pb-2">
+                <span class="font-bold text-slate-800 uppercase flex items-center space-x-1.5">
+                  <i data-lucide="truck" class="w-4 h-4 text-teal-600"></i>
+                  <span>ข้อมูลใบส่งสินค้าและอุปกรณ์ (Delivery Information)</span>
+                </span>
+                <span class="text-[11px] text-slate-500">กรอก 1 ชุด ลงซ้ำทั้งครึ่งบนและครึ่งล่างเหมือนกัน</span>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div>
+                  <label class="block font-semibold text-slate-700 mb-1">Request No. :</label>
+                  <input type="text" id="del_request_no" placeholder="เช่น 260842" class="w-full px-2.5 py-1.5 border rounded-lg bg-white font-mono font-bold text-xs">
+                </div>
+                <div class="lg:col-span-2">
+                  <label class="block font-semibold text-slate-700 mb-1">ลูกค้า (Customer) :</label>
+                  <input type="text" id="del_customer" placeholder="ชื่อบริษัทลูกค้า" class="w-full px-2.5 py-1.5 border rounded-lg bg-white font-medium text-xs">
+                </div>
+                <div>
+                  <label class="block font-semibold text-slate-700 mb-1">วันที่ (Date) :</label>
+                  <input type="date" id="del_date" class="w-full px-2.5 py-1.5 border rounded-lg bg-white text-xs">
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-2 border-t border-slate-200/70">
+                <div>
+                  <label class="block font-semibold text-slate-700 mb-1">I/O :</label>
+                  <input type="text" id="del_io_no" placeholder="เช่น IO-..." class="w-full px-2.5 py-1.5 border rounded-lg bg-white font-mono font-semibold text-xs">
+                </div>
+                <div>
+                  <label class="block font-semibold text-slate-700 mb-1">Job. (เช่น 215/69) :</label>
+                  <input type="text" id="del_job_no" placeholder="เช่น 215/69" class="w-full px-2.5 py-1.5 border rounded-lg bg-white font-mono font-semibold text-xs">
+                </div>
+                <div>
+                  <label class="block font-semibold text-slate-700 mb-1">ซ่อมเสร็จวันที่ :</label>
+                  <input type="date" id="del_finish_date" class="w-full px-2.5 py-1.5 border rounded-lg bg-white text-xs">
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-200/70">
+                <div>
+                  <label class="block font-semibold text-slate-700 mb-1">Pump Brand :</label>
+                  <input type="text" id="del_pump_brand" placeholder="เช่น VIKING, GOULDS" class="w-full px-2.5 py-1.5 border rounded-lg bg-white font-semibold text-xs">
+                </div>
+                <div>
+                  <label class="block font-semibold text-slate-700 mb-1">Model :</label>
+                  <input type="text" id="del_pump_model" placeholder="เช่น H4124A" class="w-full px-2.5 py-1.5 border rounded-lg bg-white font-semibold text-xs">
+                </div>
+                <div>
+                  <label class="block font-semibold text-slate-700 mb-1">S/N (Serial No.) :</label>
+                  <input type="text" id="del_serial_no" placeholder="หมายเลขเครื่อง" class="w-full px-2.5 py-1.5 border rounded-lg bg-white font-mono font-semibold text-xs">
+                </div>
+              </div>
+            </div>
+
+            <!-- Sign-off Grid: Left = ผู้รับ (Signature Pad), Right = ผู้ส่ง & Senior Tech / Service Engineer -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+
+              <!-- Left: ผู้รับ (Handwritten Signature Pad) -->
+              <div class="border border-teal-200 rounded-xl p-4 bg-teal-50/25 space-y-3">
+                <div class="flex items-center justify-between border-b border-teal-200/80 pb-1.5">
+                  <span class="font-bold text-teal-900 flex items-center space-x-1.5">
+                    <i data-lucide="pen-tool" class="w-4 h-4 text-teal-600"></i>
+                    <span>ผู้รับ (ลงลายมือชื่อ)</span>
+                  </span>
+                  <button type="button" onclick="clearDelReceiverSignature()" class="text-[11px] text-red-600 hover:text-red-700 font-semibold px-2 py-0.5 rounded bg-white border border-red-200 cursor-pointer">
+                    ล้างลายเซ็น
+                  </button>
+                </div>
+
+                <div class="bg-white border-2 border-dashed border-teal-300 rounded-xl overflow-hidden">
+                  <canvas id="delReceiverSigCanvas" class="w-full h-36 block cursor-crosshair"></canvas>
+                </div>
+                <p class="text-[11px] text-slate-500">ใช้นิ้วหรือเมาส์เซ็นชื่อในกรอบด้านบน (ลายเซ็นจะถูกวางแบบพื้นใสลงทั้งครึ่งบนและครึ่งล่างอัตโนมัติ)</p>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                  <div>
+                    <label class="block text-slate-600 font-medium mb-1">วันที่รับสินค้า :</label>
+                    <input type="date" id="del_receiver_date" class="w-full p-1.5 border rounded-lg text-xs bg-white">
+                  </div>
+                  <div>
+                    <label class="block text-slate-600 font-medium mb-1">ชื่อผู้รับ (สำรองกรณีไม่เซ็น) :</label>
+                    <input type="text" id="del_receiver_name" placeholder="ไม่จำเป็นถ้าเซ็นแล้ว" class="w-full p-1.5 border rounded-lg text-xs bg-white">
+                  </div>
+                </div>
+              </div>
+
+              <!-- Right: ผู้ส่ง & Senior Technician / Service Engineer -->
+              <div class="border border-slate-200 rounded-xl p-4 bg-slate-50/70 space-y-4">
+                <div class="space-y-2">
+                  <span class="font-bold text-slate-800 block border-b border-slate-200 pb-1.5">ผู้ส่ง (รายชื่อช่าง)</span>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div class="space-y-1">
+                      <div class="flex items-center justify-between">
+                        <label class="block text-slate-600 font-medium">ชื่อผู้ส่ง :</label>
+                        <div class="flex items-center space-x-1">
+                          <button type="button" onclick="clearTechBadges('del_sender_name')" class="text-[10px] text-slate-400 hover:text-red-600 cursor-pointer">ล้าง</button>
+                          <button type="button" onclick="toggleTechCustom('del_sender_name')" class="text-[10px] text-red-600 hover:underline cursor-pointer"><span id="techToggle_del_sender_name">✏️</span></button>
+                        </div>
+                      </div>
+                      <div id="techBadges_del_sender_name" class="flex flex-wrap gap-1 min-h-[26px] p-1 bg-white border border-slate-200 rounded text-xs items-center"></div>
+                      <select id="techSelect_del_sender_name" onchange="onTechSelectAdd('del_sender_name', this.value)" class="w-full p-1.5 border border-slate-300 rounded-lg text-xs bg-white">
+                        <option value="">➕ เลือกชื่อผู้ส่ง...</option>
+                      </select>
+                      <input type="text" id="del_sender_name" placeholder="ชื่อผู้ส่ง" class="w-full p-1.5 border rounded-lg text-xs hidden" oninput="onTechInputManual('del_sender_name', this.value)">
+                    </div>
+                    <div>
+                      <label class="block text-slate-600 font-medium mb-1">วันที่ส่ง :</label>
+                      <input type="date" id="del_sender_date" class="w-full p-1.5 border rounded-lg text-xs bg-white">
+                    </div>
+                  </div>
+                </div>
+
+                <div class="space-y-2 pt-2 border-t border-slate-200">
+                  <span class="font-bold text-slate-800 block">Senior Technician / Service Engineer</span>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div class="space-y-1">
+                      <div class="flex items-center justify-between">
+                        <label class="block text-slate-600 font-medium">ผู้อนุมัติ :</label>
+                        <div class="flex items-center space-x-1">
+                          <button type="button" onclick="clearTechBadges('del_approver_name')" class="text-[10px] text-slate-400 hover:text-red-600 cursor-pointer">ล้าง</button>
+                          <button type="button" onclick="toggleTechCustom('del_approver_name')" class="text-[10px] text-red-600 hover:underline cursor-pointer"><span id="techToggle_del_approver_name">✏️</span></button>
+                        </div>
+                      </div>
+                      <div id="techBadges_del_approver_name" class="flex flex-wrap gap-1 min-h-[26px] p-1 bg-white border border-slate-200 rounded text-xs items-center"></div>
+                      <select id="techSelect_del_approver_name" onchange="onTechSelectAdd('del_approver_name', this.value)" class="w-full p-1.5 border border-slate-300 rounded-lg text-xs bg-white">
+                        <option value="">➕ เลือก Senior Tech / Service Engineer...</option>
+                      </select>
+                      <input type="text" id="del_approver_name" placeholder="Senior Tech / Service Engineer" class="w-full p-1.5 border rounded-lg text-xs hidden" oninput="onTechInputManual('del_approver_name', this.value)">
+                    </div>
+                    <div>
+                      <label class="block text-slate-600 font-medium mb-1">วันที่อนุมัติ :</label>
+                      <input type="date" id="del_approver_date" class="w-full p-1.5 border rounded-lg text-xs bg-white">
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Remark Box -->
+            <div class="border border-slate-200 rounded-xl p-4 bg-slate-50/50 space-y-2">
+              <label class="block font-bold text-slate-800">Remark (หมายเหตุ — สูงสุด 3 บรรทัด) :</label>
+              <textarea id="del_remark" rows="3" placeholder="ระบุหมายเหตุเพิ่มเติม เช่น อุปกรณ์ประกอบที่ส่งคืนพร้อมปั๊ม..." class="w-full p-2.5 border rounded-lg bg-white text-xs focus:ring-2 focus:ring-teal-500"></textarea>
+            </div>
+
+          </div>
+
+        </div>
+
+      </div>
+
+
+
       <!-- ================= PANEL 6: FM-EPS-45 CUSTOMER SATISFACTION ================= -->
 
       <div id="panel-FM-EPS-45" class="package-form-panel space-y-6 hidden">
@@ -4254,6 +4458,46 @@
 
           </div>
 
+          <!-- Card 6: FM-EPS-33 -->
+
+          <div onclick="addFormToPackage('FM-EPS-33')" class="cursor-pointer bg-white rounded-xl border-2 border-slate-200 hover:border-teal-500 hover:shadow-lg transition p-4 flex flex-col justify-between group">
+
+            <div>
+
+              <div class="flex items-center justify-between mb-2">
+
+                <span class="bg-teal-600 text-white text-xs font-bold px-2.5 py-0.5 rounded">FM-EPS-33</span>
+
+                <span id="badge-count-FM-EPS-33" class="text-[11px] font-semibold text-slate-400">ยังไม่มีในชุด</span>
+
+              </div>
+
+              <h4 class="font-bold text-slate-800 text-sm mb-1 group-hover:text-teal-700 transition">ใบส่งสินค้า Internal</h4>
+
+              <p class="text-xs text-slate-500 leading-relaxed">
+
+                ใบส่งมอบสินค้าภายใน (พิมพ์ 2 ส่วน ต้นขั้ว-คู่ฉบับใน 1 แผ่น A4) พร้อมช่องเซ็นชื่อผู้รับ, ผู้ส่ง และผู้อนุมัติ
+
+              </p>
+
+            </div>
+
+            <div class="mt-4 pt-3 border-t flex items-center justify-between">
+
+              <span class="text-[11px] text-teal-700 font-medium">เอกสารภายใน</span>
+
+              <button type="button" onclick="event.stopPropagation(); addFormToPackage('FM-EPS-33')" class="bg-teal-50 hover:bg-teal-600 hover:text-white text-teal-700 font-bold px-3 py-1.5 rounded-lg text-xs flex items-center space-x-1 transition border border-teal-200">
+
+                <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+
+                <span>+ เพิ่มใบนี้</span>
+
+              </button>
+
+            </div>
+
+          </div>
+
         </div>
 
       </div>
@@ -4482,7 +4726,7 @@
 
 
 
-  <script src="/app.js?v=20261223_v67_approver_roles_strict"></script>
+  <script src="/app.js?v=20261223_v68_fm_eps_33"></script>
   <script src="/v2/v2-enhance.js?v=20261223_prod1"></script>
 
 

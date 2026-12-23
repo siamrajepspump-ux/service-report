@@ -94,6 +94,10 @@ class IsoPdfEngine:
                 os.path.join(FROM_FM_DIR, "FM-EPS-31 Rev.09  Inspection Report.pdf"),
                 os.path.join(TEMPLATES_DIR, "FM-EPS-31_ฟอร์มกรอกได้.pdf")
             ],
+            "FM-EPS-33": [
+                os.path.join(TEMPLATES_DIR, "FM-EPS-33_Rev07_master.pdf"),
+                os.path.join(TEMPLATES_DIR, "FM-EPS-33.pdf")
+            ],
             "FM-EPS-45": [
                 os.path.join(TEMPLATES_DIR, "FM-EPS-45_Rev01_master.pdf"),
                 os.path.join(TEMPLATES_DIR, "FM-EPS-45_Rev00_master.pdf"),
@@ -1348,6 +1352,173 @@ class IsoPdfEngine:
     # =========================================================================
     # FM-EPS-45: CUSTOMER SATISFACTION (REV.01, 04/01/70)
     # =========================================================================
+    def fill_fm_eps_33(self, data: Dict[str, Any], output_path: str) -> str:
+        """
+        Fills FM-EPS-33 Rev.07 (ใบส่งสินค้า Internal) — 2-up A4 layout (identical top & bottom halves).
+        - Receiver ('ผู้รับ'): transparent handwritten signature (fallback to typed name if unsigned) + date
+        - Sender ('ผู้ส่ง'): technician name + date
+        - Senior Technician / Service Engineer: approver name + date
+        - Remark: Thai word-wrapped cleanly across 3 dotted lines inside the black Remark box
+        """
+        template = self._get_template_path("FM-EPS-33")
+        if not template:
+            raise FileNotFoundError("FM-EPS-33 template not found")
+
+        doc = pymupdf.open(template)
+        page = doc[0]
+        for w in list(page.widgets()):
+            page.delete_widget(w)
+
+        def _clean(v: Any) -> str:
+            if v is None:
+                return ""
+            s = str(v).strip()
+            return "" if s.lower() in ["nan", "none", "null", "undefined", "-"] else s
+
+        req_no = _clean(data.get("del_request_no") or data.get("request_no") or data.get("ticket_no"))
+        customer = _clean(data.get("del_customer") or data.get("customer"))
+        raw_date = _clean(data.get("del_date") or data.get("serviced_date") or data.get("date"))
+        io_no = _clean(data.get("del_io_no") or data.get("io_no") or data.get("exp_io"))
+        job_no = _clean(data.get("del_job_no") or data.get("job_no") or data.get("parts_job_no"))
+        pump_brand = _clean(data.get("del_pump_brand") or data.get("pump_brand") or data.get("brand"))
+        pump_model = _clean(data.get("del_pump_model") or data.get("pump_model") or data.get("model"))
+        serial_no = _clean(data.get("del_serial_no") or data.get("serial_no"))
+        finish_date = _clean(data.get("del_finish_date"))
+
+        receiver_sig = data.get("del_receiver_sig") or data.get("sign_receiver") or ""
+        receiver_name = _clean(data.get("del_receiver_name"))
+        receiver_date = _clean(data.get("del_receiver_date"))
+
+        sender_name = _clean(data.get("del_sender_name"))
+        sender_date = _clean(data.get("del_sender_date"))
+
+        approver_name = _clean(data.get("del_approver_name"))
+        approver_date = _clean(data.get("del_approver_date"))
+
+        remark = _clean(data.get("del_remark"))
+
+        def _draw_dmy_slots(raw_d: str, x_day: float, x_mon: float, x_yr: float, y_base: float, size: float = 13.0):
+            if not raw_d:
+                return
+            d, m, y = self._parse_date_dmy_parts(raw_d)
+            if d and m and y:
+                self._insert_centered_text(page, x_day, y_base, d, size=size, bold=True)
+                self._insert_centered_text(page, x_mon, y_base, m, size=size, bold=True)
+                self._insert_centered_text(page, x_yr, y_base, y, size=size, bold=True)
+            else:
+                fmt = self._format_date_dmy(raw_d)
+                if fmt and fmt != "-":
+                    self._insert_centered_text(page, x_mon, y_base, fmt, size=size, bold=True)
+
+        # Render both identical halves (Top Half = index 0, Bottom Half = index 1)
+        halves = [
+            {
+                "req_cx": 543.5, "req_y": 49.0,
+                "y_r1": 115.5, "y_r2": 152.7, "y_r3": 189.9, "y_r4": 227.1,
+                "sn_x": 97.0, "fin_dx": 0.0,
+                "y_sig": 266.8, "sig_rect": (86.0, 238.0, 234.0, 267.5),
+                "y_sig_date": 299.2,
+                "app_cx": 450.0, "y_app": 332.0, "y_app_date": 364.5,
+                "rem_ys": (366.8, 384.6, 400.6),
+            },
+            {
+                "req_cx": 539.5, "req_y": 470.3,
+                "y_r1": 510.3, "y_r2": 547.5, "y_r3": 584.7, "y_r4": 621.9,
+                "sn_x": 98.5, "fin_dx": 1.8,
+                "y_sig": 655.8, "sig_rect": (86.0, 627.0, 234.0, 656.5),
+                "y_sig_date": 688.2,
+                "app_cx": 452.0, "y_app": 721.0, "y_app_date": 753.5,
+                "rem_ys": (755.7, 773.5, 789.5),
+            },
+        ]
+
+        rem_lines = self._wrap_text_px(remark, max_w=188.0, size=10.0, bold=True, first_max_w=160.0) if remark else []
+
+        def _draw_centered_fit(cx: float, y_base: float, txt: str, size: float, max_w: float, bold: bool = True):
+            s_str = str(txt or "").strip()
+            if not s_str:
+                return
+            cur_sz = size
+            try:
+                f_obj = self._get_measure_font(bold=bold)
+                while cur_sz > 6.5 and f_obj.text_length(s_str, fontsize=cur_sz) > max_w:
+                    cur_sz -= 0.5
+            except Exception:
+                pass
+            self._insert_centered_text(page, cx, y_base, s_str, size=cur_sz, bold=bold)
+
+        for h in halves:
+            if req_no:
+                _draw_centered_fit(h["req_cx"], h["req_y"], req_no, size=11.0, max_w=58.0)
+
+            # Row 1: ลูกค้า & Date
+            if customer:
+                self._insert_text(page, 124.0, h["y_r1"], customer, size=13.5, bold=True, max_w=208.0)
+            _draw_dmy_slots(raw_date, 423.2, 468.5, 529.8, h["y_r1"], size=13.0)
+
+            # Row 2: I/O & Job.
+            if io_no:
+                self._insert_text(page, 95.0, h["y_r2"], io_no, size=13.5, bold=True, max_w=226.0)
+            if job_no:
+                if "/" in job_no:
+                    j_left, j_right = job_no.split("/", 1)
+                    if j_left.strip():
+                        _draw_centered_fit(427.0, h["y_r2"], j_left.strip(), size=13.5, max_w=60.0)
+                    if j_right.strip():
+                        _draw_centered_fit(496.0, h["y_r2"], j_right.strip(), size=13.5, max_w=60.0)
+                else:
+                    _draw_centered_fit(427.0, h["y_r2"], job_no, size=13.5, max_w=62.0)
+
+            # Row 3: Pump Brand & Model
+            if pump_brand:
+                self._insert_text(page, 185.0, h["y_r3"], pump_brand, size=13.5, bold=True, max_w=154.0)
+            if pump_model:
+                self._insert_text(page, 424.0, h["y_r3"], pump_model, size=13.5, bold=True, max_w=128.0)
+
+            # Row 4: S/N & ซ่อมเสร็จวันที่
+            if serial_no:
+                self._insert_text(page, h["sn_x"], h["y_r4"], serial_no, size=13.5, bold=True, max_w=174.0)
+            _draw_dmy_slots(
+                finish_date,
+                437.0 + h["fin_dx"],
+                490.0 + h["fin_dx"],
+                546.0 + h["fin_dx"],
+                h["y_r4"],
+                size=13.0,
+            )
+
+            # Row 5: ผู้รับ (Transparent Signature) & ผู้ส่ง (Name)
+            if receiver_sig:
+                self._insert_signature(page, h["sig_rect"], receiver_sig)
+            elif receiver_name:
+                _draw_centered_fit(158.0, h["y_sig"], receiver_name, size=13.5, max_w=150.0)
+            if sender_name:
+                _draw_centered_fit(470.0, h["y_sig"], sender_name, size=13.5, max_w=192.0)
+
+            # Row 6: ผู้รับ Date & ผู้ส่ง Date
+            _draw_dmy_slots(receiver_date, 71.0, 133.6, 196.3, h["y_sig_date"], size=12.5)
+            _draw_dmy_slots(sender_date, 417.3, 480.0, 542.6, h["y_sig_date"], size=12.5)
+
+            # Row 7 & 8: Senior Technician / Service Engineer & Date
+            if approver_name:
+                _draw_centered_fit(h["app_cx"], h["y_app"], approver_name, size=13.0, max_w=132.0)
+            _draw_dmy_slots(approver_date, 411.8, 460.7, 502.6, h["y_app_date"], size=11.5)
+
+            # Remark (3 lines inside black Remark box)
+            if rem_lines:
+                ry1, ry2, ry3 = h["rem_ys"]
+                if len(rem_lines) >= 1:
+                    self._insert_text(page, 72.0, ry1, rem_lines[0], size=10.0, bold=True, max_w=162.0)
+                if len(rem_lines) >= 2:
+                    self._insert_text(page, 45.0, ry2, rem_lines[1], size=10.0, bold=True, max_w=190.0)
+                if len(rem_lines) >= 3:
+                    self._insert_text(page, 45.0, ry3, rem_lines[2], size=10.0, bold=True, max_w=190.0)
+
+        os.makedirs(os.path.dirname(output_path), exist_ok=True)
+        doc.save(output_path, deflate=True, garbage=3)
+        doc.close()
+        return output_path
+
     def fill_fm_eps_45(self, data: Dict[str, Any], output_path: str) -> str:
         template = self._get_template_path("FM-EPS-45")
         if not template:

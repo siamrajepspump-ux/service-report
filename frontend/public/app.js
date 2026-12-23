@@ -285,6 +285,13 @@ function applyPumpProfileToInstanceData(inst, ps) {
     d.model = ps.pump_model || "";
     d.pump_model = ps.pump_model || "";
     d.serial_no = ps.serial_no || "";
+  } else if (inst.code === "FM-EPS-33") {
+    d.del_pump_brand = brand;
+    d.pump_brand = brand;
+    d.del_pump_model = ps.pump_model || "";
+    d.pump_model = ps.pump_model || "";
+    d.del_serial_no = ps.serial_no || "";
+    d.serial_no = ps.serial_no || "";
   }
 }
 
@@ -357,6 +364,10 @@ function applyPumpProfileToActiveDom(ps) {
     const dispLabel = ps.pump_model ? `${ps.label} (${ps.pump_model})` : ps.label;
     if (titleDisp) titleDisp.innerText = dispLabel;
     if (upDisp) upDisp.innerText = dispLabel;
+  } else if (activeInst.code === "FM-EPS-33") {
+    setVal("del_pump_brand", brand);
+    setVal("del_pump_model", ps.pump_model);
+    setVal("del_serial_no", ps.serial_no);
   }
 }
 
@@ -399,6 +410,10 @@ function syncEquipmentFromFormToPumpSet(inst) {
     pull("pump_brand", d.pump_brand || d.brand);
     pull("pump_model", d.model || d.pump_model);
     pull("serial_no", d.serial_no);
+  } else if (inst.code === "FM-EPS-33") {
+    pull("pump_brand", d.del_pump_brand || d.pump_brand);
+    pull("pump_model", d.del_pump_model || d.pump_model);
+    pull("serial_no", d.del_serial_no || d.serial_no);
   }
   if (changed) {
     // Propagate updated equipment profile to sibling forms in the SAME pump set
@@ -915,6 +930,7 @@ const TECH_FIELD_CONFIG = [
   { id: "parts_final_tech", placeholder: "➕ เลือกช่างตรวจส่งมอบ..." },
   { id: "parts_receiver_name", placeholder: "➕ เพิ่มผู้รับงาน / ช่าง..." },
   { id: "photo_reported_by", placeholder: "➕ เพิ่มวิศวกร/ช่างผู้จัดทำ..." },
+  { id: "del_sender_name", placeholder: "➕ เลือกชื่อผู้ส่ง (ช่างทั้งหมด)..." },
   // Position-specific fields: show ONLY personnel matching that exact role
   {
     id: "exp_sr_tech_name",
@@ -949,6 +965,12 @@ const TECH_FIELD_CONFIG = [
   {
     id: "parts_final_approve",
     placeholder: "➕ เลือกผู้อนุมัติ (Service Engineer / Senior Tech)...",
+    allowedRoles: ["Engineer", "Senior Technician"],
+    isApprover: true
+  },
+  {
+    id: "del_approver_name",
+    placeholder: "➕ เลือก Senior Tech / Service Engineer...",
     allowedRoles: ["Engineer", "Senior Technician"],
     isApprover: true
   }
@@ -1872,6 +1894,15 @@ const FORM_DEFS = {
 
   },
 
+  "FM-EPS-33": {
+    code: "FM-EPS-33",
+    title: "ใบส่งสินค้า Internal",
+    shortTitle: "ใบส่งสินค้า Internal",
+    badgeBg: "bg-teal-600",
+    icon: "truck",
+    panelId: "panel-FM-EPS-33"
+  },
+
   "FM-EPS-45": {
 
     code: "FM-EPS-45",
@@ -2182,6 +2213,28 @@ function addFormToPackage(code, customLabel = "") {
       recommended: "",
       cover_id: activePs.id,
       photos: []
+    };
+  } else if (code === "FM-EPS-33") {
+    const reqVal = document.getElementById("sr_request_no")?.value?.trim() || state.currentTicket?.TicketNo || "";
+    const ioVal = document.getElementById("exp_io")?.value?.trim() || state.currentTicket?.SalesOrders || "";
+    const existingPartsInst = state.packageInstances.find(i => i.code === "FM-EPS-25" && i.pumpSetId === activePs.id);
+    const jobVal = existingPartsInst?.data?.parts_job_no || document.getElementById("parts_job_no")?.value?.trim() || "";
+    initialData = {
+      del_request_no: reqVal,
+      del_customer: custVal,
+      del_date: dateVal,
+      del_io_no: ioVal,
+      del_job_no: jobVal,
+      del_finish_date: dateVal,
+      del_receiver_sig: "",
+      del_receiver_points: null,
+      del_receiver_name: "",
+      del_receiver_date: "",
+      del_sender_name: "",
+      del_sender_date: dateVal,
+      del_approver_name: "",
+      del_approver_date: "",
+      del_remark: ""
     };
   } else if (code === "FM-EPS-45") {
     initialData = {
@@ -3308,6 +3361,46 @@ function saveCurrentActiveInstanceData(skipAutoSchedule = false) {
 
     };
 
+  } else if (activeInst.code === "FM-EPS-33") {
+    let recSig = activeInst.data?.del_receiver_sig || "";
+    let recPts = activeInst.data?.del_receiver_points || null;
+    if (state.delReceiverPad) {
+      if (!state.delReceiverPad.isEmpty()) {
+        try {
+          recSig = state.delReceiverPad.toDataURL();
+          recPts = state.delReceiverPad.toData();
+        } catch (_) {}
+      } else if (state._delReceiverCleared) {
+        recSig = "";
+        recPts = null;
+      }
+    }
+    const delBrand = document.getElementById("del_pump_brand")?.value?.trim() || "";
+    const delModel = document.getElementById("del_pump_model")?.value?.trim() || "";
+    const delSerial = document.getElementById("del_serial_no")?.value?.trim() || "";
+    activeInst.data = {
+      del_request_no: document.getElementById("del_request_no")?.value?.trim() || "",
+      del_customer: document.getElementById("del_customer")?.value?.trim() || "",
+      del_date: document.getElementById("del_date")?.value || "",
+      del_io_no: document.getElementById("del_io_no")?.value?.trim() || "",
+      del_job_no: document.getElementById("del_job_no")?.value?.trim() || "",
+      del_pump_brand: delBrand,
+      pump_brand: delBrand,
+      del_pump_model: delModel,
+      pump_model: delModel,
+      del_serial_no: delSerial,
+      serial_no: delSerial,
+      del_finish_date: document.getElementById("del_finish_date")?.value || "",
+      del_receiver_sig: recSig,
+      del_receiver_points: recPts,
+      del_receiver_name: document.getElementById("del_receiver_name")?.value?.trim() || "",
+      del_receiver_date: document.getElementById("del_receiver_date")?.value || "",
+      del_sender_name: document.getElementById("del_sender_name")?.value?.trim() || "",
+      del_sender_date: document.getElementById("del_sender_date")?.value || "",
+      del_approver_name: document.getElementById("del_approver_name")?.value?.trim() || "",
+      del_approver_date: document.getElementById("del_approver_date")?.value || "",
+      del_remark: document.getElementById("del_remark")?.value || ""
+    };
   }
 
 
@@ -4387,6 +4480,46 @@ function loadInstanceDataIntoDom(inst) {
 
     updateTotalSatScore();
 
+  } else if (inst.code === "FM-EPS-33") {
+    const d = inst.data || {};
+    const todayIso = new Date().toISOString().split("T")[0];
+    const reqDef = document.getElementById("sr_request_no")?.value?.trim() || state.currentTicket?.TicketNo || "";
+    const custDef = document.getElementById("sr_customer")?.value?.trim() || (state.currentTicket?.Customer || state.currentTicket?.["Organization Name"] || "").trim() || "";
+    const ioDef = document.getElementById("exp_io")?.value?.trim() || state.currentTicket?.SalesOrders || "";
+
+    const setEl = (id, v) => { const el = document.getElementById(id); if (el) el.value = v ?? ""; };
+    setEl("del_request_no", d.del_request_no !== undefined ? d.del_request_no : reqDef);
+    setEl("del_customer", d.del_customer !== undefined ? d.del_customer : custDef);
+    setEl("del_date", d.del_date || todayIso);
+    setEl("del_io_no", d.del_io_no !== undefined ? d.del_io_no : ioDef);
+    setEl("del_job_no", d.del_job_no || "");
+    setEl("del_pump_brand", d.del_pump_brand || d.pump_brand || "");
+    setEl("del_pump_model", d.del_pump_model || d.pump_model || "");
+    setEl("del_serial_no", d.del_serial_no || d.serial_no || "");
+    setEl("del_finish_date", d.del_finish_date || "");
+    setEl("del_receiver_name", d.del_receiver_name || "");
+    setEl("del_receiver_date", d.del_receiver_date || "");
+    setEl("del_sender_date", d.del_sender_date || "");
+    setEl("del_approver_date", d.del_approver_date || "");
+    setEl("del_remark", d.del_remark || "");
+
+    if (typeof syncTechField === "function") {
+      syncTechField("del_sender_name", d.del_sender_name || "");
+      syncTechField("del_approver_name", d.del_approver_name || "");
+    } else {
+      setEl("del_sender_name", d.del_sender_name || "");
+      setEl("del_approver_name", d.del_approver_name || "");
+    }
+
+    state.savedDelReceiverSign = d.del_receiver_sig || "";
+    state.savedDelReceiverPoints = d.del_receiver_points || null;
+    state._delReceiverCleared = false;
+    setTimeout(() => {
+      if (state.delReceiverPad) {
+        state.delReceiverPad.clear();
+        restoreSignatureToPad("del_receiver");
+      }
+    }, 60);
   }
 
 }
@@ -4577,16 +4710,29 @@ function initSignaturePads() {
       } catch (_) {}
     });
   }
+  const delRecCanvas = document.getElementById("delReceiverSigCanvas");
+  if (delRecCanvas && window.SignaturePad) {
+    state.delReceiverPad = new SignaturePad(delRecCanvas, { backgroundColor: "rgba(255, 255, 255, 0)", penColor: "rgb(0, 0, 140)" });
+    state.delReceiverPad.addEventListener("endStroke", () => {
+      try {
+        state._delReceiverCleared = false;
+        state.savedDelReceiverSign = state.delReceiverPad.toDataURL();
+        state.savedDelReceiverPoints = state.delReceiverPad.toData();
+        if (typeof saveCurrentActiveInstanceData === "function") {
+          saveCurrentActiveInstanceData();
+        }
+      } catch (_) {}
+    });
+  }
   window.addEventListener("resize", resizeSignPads);
   window.addEventListener("orientationchange", () => setTimeout(resizeSignPads, 250));
   setTimeout(resizeSignPads, 200);
 }
 
 function restoreSignatureToPad(type) {
-  const isTech = (type === "tech");
-  const pad = isTech ? state.techPad : state.custPad;
-  const b64 = isTech ? state.savedTechSign : state.savedCustSign;
-  const pts = isTech ? state.savedTechPoints : state.savedCustPoints;
+  const pad = type === "tech" ? state.techPad : (type === "del_receiver" ? state.delReceiverPad : state.custPad);
+  const b64 = type === "tech" ? state.savedTechSign : (type === "del_receiver" ? state.savedDelReceiverSign : state.savedCustSign);
+  const pts = type === "tech" ? state.savedTechPoints : (type === "del_receiver" ? state.savedDelReceiverPoints : state.savedCustPoints);
 
   if (!pad) return;
   const canvas = pad.canvas;
@@ -4623,21 +4769,23 @@ function restoreSignatureToPad(type) {
 function resizeSignPads() {
   [
     { pad: state.techPad, type: "tech" },
-    { pad: state.custPad, type: "cust" }
+    { pad: state.custPad, type: "cust" },
+    { pad: state.delReceiverPad, type: "del_receiver" }
   ].forEach(({ pad, type }) => {
     if (!pad) return;
     const canvas = pad.canvas;
     if (!canvas || canvas.offsetWidth === 0 || canvas.offsetHeight === 0) return;
 
-    const isTech = (type === "tech");
     const pts = pad.toData();
     if (Array.isArray(pts) && pts.length > 0) {
-      if (isTech) state.savedTechPoints = pts;
+      if (type === "tech") state.savedTechPoints = pts;
+      else if (type === "del_receiver") state.savedDelReceiverPoints = pts;
       else state.savedCustPoints = pts;
     } else if (!pad.isEmpty()) {
       try {
         const b64 = pad.toDataURL();
-        if (isTech) state.savedTechSign = b64;
+        if (type === "tech") state.savedTechSign = b64;
+        else if (type === "del_receiver") state.savedDelReceiverSign = b64;
         else state.savedCustSign = b64;
       } catch (_) {}
     }
@@ -4656,6 +4804,16 @@ function clearCustSignature() {
   if (state.custPad) state.custPad.clear();
   state.savedCustSign = "";
   state.savedCustPoints = null;
+}
+
+function clearDelReceiverSignature() {
+  if (state.delReceiverPad) state.delReceiverPad.clear();
+  state.savedDelReceiverSign = "";
+  state.savedDelReceiverPoints = null;
+  state._delReceiverCleared = true;
+  if (typeof saveCurrentActiveInstanceData === "function") {
+    saveCurrentActiveInstanceData();
+  }
 }
 
 
@@ -9997,12 +10155,13 @@ function openCustomerExportModal() {
     const titleExtra = ps.pump_model ? ` — ${ps.pump_brand ? ps.pump_brand + ' ' : ''}${ps.pump_model}` : "";
     const itemsHtml = formsInSet.map(inst => {
       const def = FORM_DEFS[inst.code] || { shortTitle: inst.code, badgeBg: "bg-slate-600" };
+      const isInternalPumpForm = (inst.code === "FM-EPS-33");
       const photoNote = (inst.code === "PHOTO_REPORT")
         ? ` <span class="text-[10px] text-purple-600 font-medium">(${(inst.data?.photos || []).length} รูป)</span>`
-        : "";
+        : (isInternalPumpForm ? ` <span class="text-[10px] text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded font-semibold">เอกสารภายใน</span>` : "");
       return `
         <label class="flex items-center space-x-2.5 p-2 rounded-lg bg-white border border-slate-200 hover:border-emerald-400 cursor-pointer">
-          <input type="checkbox" name="chkExportInst" value="${inst.id}" data-export-role="customer" checked onchange="updateCustomerExportCount()" class="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500">
+          <input type="checkbox" name="chkExportInst" value="${inst.id}" data-export-role="${isInternalPumpForm ? 'internal' : 'customer'}" ${isInternalPumpForm ? '' : 'checked'} onchange="updateCustomerExportCount()" class="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500">
           <span class="px-1.5 py-0.5 rounded ${def.badgeBg} text-white font-bold text-[10px]">${inst.code}</span>
           <span class="font-semibold text-slate-800 flex-1">${def.shortTitle}${photoNote}</span>
         </label>

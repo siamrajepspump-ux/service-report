@@ -2059,6 +2059,7 @@ def submit_and_generate(payload: SubmitPayload):
             "FM-EPS-31": 3,
             "FM-EPS-25": 4,
             "PHOTO_REPORT": 5,
+            "FM-EPS-33": 6,
             "FM-EPS-45": 99
         }
 
@@ -2290,6 +2291,18 @@ def submit_and_generate(payload: SubmitPayload):
                     pdf_engine.fill_fm_eps_31(inst_data, out_path)
 
                     generated_files[f"FM-EPS-31{label_text}"] = f"/api/download/{ticket}/{out_file}"
+
+                    pdf_paths_for_merge.append(out_path)
+
+                elif code == "FM-EPS-33":
+
+                    out_file = f"DEL_{ticket}{num_suffix}.pdf"
+
+                    out_path = os.path.join(ticket_out_dir, out_file)
+
+                    pdf_engine.fill_fm_eps_33(inst_data, out_path)
+
+                    generated_files[f"FM-EPS-33{label_text}"] = f"/api/download/{ticket}/{out_file}"
 
                     pdf_paths_for_merge.append(out_path)
 
@@ -2550,6 +2563,24 @@ def submit_and_generate(payload: SubmitPayload):
             except Exception as e:
 
                 print(f"Error generating FM-EPS-31: {e}")
+
+        # 4b. FM-EPS-33 Internal Delivery Note
+
+        if "FM-EPS-33" in forms_to_gen:
+
+            del_path = os.path.join(ticket_out_dir, f"DEL_{ticket}.pdf")
+
+            try:
+
+                pdf_engine.fill_fm_eps_33(data, del_path)
+
+                generated_files["FM-EPS-33"] = f"/api/download/{ticket}/DEL_{ticket}.pdf"
+
+                pdf_paths_for_merge.append(del_path)
+
+            except Exception as e:
+
+                print(f"Error generating FM-EPS-33: {e}")
 
 
 

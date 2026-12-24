@@ -4049,6 +4049,13 @@ function loadInstanceDataIntoDom(inst) {
 
 
 
+    // Hydrate state.parts FIRST so getPumpSetPartsSummary() & renderBomPartsTable() always see the new active sheet's parts!
+    if (inst.data && inst.data.parts) {
+      state.parts = JSON.parse(JSON.stringify(inst.data.parts));
+    } else if (!inst.data) {
+      state.parts = [];
+    }
+
     if (inst.data && inst.data.bom_catalog && inst.data.bom_catalog.length > 0) {
 
       state.bomPartsCatalog = inst.data.bom_catalog;
@@ -4056,12 +4063,6 @@ function loadInstanceDataIntoDom(inst) {
       state.currentBomModel = inst.data.current_bom_model || "";
 
       state.currentBomDiagram = inst.data.current_bom_diagram || "";
-
-
-
-      const card = document.getElementById("bomPartsCatalogCard");
-
-      if (card) card.classList.remove("hidden");
 
       const titleEl = document.getElementById("lblBomCatalogTitle");
 
@@ -4081,7 +4082,8 @@ function loadInstanceDataIntoDom(inst) {
 
       }
 
-      renderBomPartsTable();
+      const bomSearchEl = document.getElementById("bomSearchInput");
+      renderBomPartsTable(bomSearchEl ? bomSearchEl.value : "");
 
     } else {
 
@@ -4092,8 +4094,6 @@ function loadInstanceDataIntoDom(inst) {
 
 
     if (inst.data && inst.data.parts) {
-
-      state.parts = JSON.parse(JSON.stringify(inst.data.parts));
 
       renderPartsTable();
 

@@ -2641,6 +2641,13 @@ class IsoPdfEngine:
                 m = re.match(r"^(\d{1,2})[:.](\d{2})$", t)
                 if m:
                     h, mn = int(m.group(1)), int(m.group(2))
+                elif re.match(r"^(\d{1,2})[:.](\d)$", t):
+                    m1 = re.match(r"^(\d{1,2})[:.](\d)$", t)
+                    h = int(m1.group(1))
+                    d1 = int(m1.group(2))
+                    if d1 >= 6:
+                        return None
+                    mn = d1 * 10
                 elif re.match(r"^\d{3,4}$", t):
                     h, mn = int(t[:-2]), int(t[-2:])
                 elif re.match(r"^\d{1,2}$", t):
@@ -2656,8 +2663,12 @@ class IsoPdfEngine:
             diff = em - sm
             if diff < 0:
                 diff += 24 * 60
-            hrs = round(diff / 60.0, 2)
-            return f"{hrs:g}"
+            hh, mm = divmod(int(diff), 60)
+            if hh > 0 and mm > 0:
+                return f"{hh} ชม. {mm} น."
+            if hh > 0:
+                return f"{hh} ชม."
+            return f"{mm} น."
 
         summary_rows = [
             ("exp_work_start", "exp_work_end", "exp_work_total", 358.2),

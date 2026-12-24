@@ -11495,6 +11495,13 @@ function parseExpTimeToMinutes(rawStr) {
   if (match) {
     h = parseInt(match[1], 10);
     m = parseInt(match[2], 10);
+  } else if (/^(\d{1,2})[:.](\d)$/.test(s)) {
+    // Shorthand 1-digit minute: e.g. 8.3 -> 08:30, 9.4 -> 09:40 (digits 0-5 = tens of minutes)
+    const sm = s.match(/^(\d{1,2})[:.](\d)$/);
+    h = parseInt(sm[1], 10);
+    const d1 = parseInt(sm[2], 10);
+    if (d1 >= 6) return null;
+    m = d1 * 10;
   } else if (/^\d{3,4}$/.test(s)) {
     // Formats: 0830, 830, 1700
     h = parseInt(s.slice(0, -2), 10);
@@ -11511,6 +11518,16 @@ function parseExpTimeToMinutes(rawStr) {
   return h * 60 + m;
 }
 
+function formatExpDurationThai(diffMin) {
+  if (diffMin === null || diffMin === undefined || isNaN(diffMin)) return "";
+  const total = Math.max(0, Math.round(diffMin));
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  if (h > 0 && m > 0) return `${h} ชม. ${m} น.`;
+  if (h > 0) return `${h} ชม.`;
+  return `${m} น.`;
+}
+
 function calcExpTimeRow(prefix) {
   const startEl = document.getElementById(`${prefix}_start`);
   const endEl = document.getElementById(`${prefix}_end`);
@@ -11524,9 +11541,7 @@ function calcExpTimeRow(prefix) {
   let diffMin = endMin - startMin;
   if (diffMin < 0) diffMin += 24 * 60; // Support overnight shifts (e.g. 22:00 -> 02:00)
 
-  const hours = diffMin / 60;
-  const formatted = Number(hours.toFixed(2)).toString();
-  totEl.value = formatted;
+  totEl.value = formatExpDurationThai(diffMin);
   totEl.dispatchEvent(new Event("input", { bubbles: true }));
 }
 

@@ -23,7 +23,7 @@
   <script src="https://cdn.jsdelivr.net/npm/signature_pad@4.1.7/dist/signature_pad.umd.min.js"></script>
 
   <link rel="stylesheet" href="/styles.css">
-  <link rel="stylesheet" href="/v2/v2-polish.css?v=20261223_prod1">
+  <link rel="stylesheet" href="/v2/v2-polish.css?v=20261224_mobile_cards">
 
 </head>
 
@@ -2610,9 +2610,9 @@
 
 
 
-          <div class="overflow-x-auto table-scroll-container touch-scroll">
+          <div class="overflow-x-auto table-scroll-container touch-scroll mobile-card-scroll-wrap">
 
-            <table class="w-full text-xs text-left border border-slate-200">
+            <table class="w-full text-xs text-left border border-slate-200 insp-mobile-table">
 
               <thead class="bg-slate-50 font-semibold text-slate-700 border-b">
 
@@ -3075,9 +3075,9 @@
 
 
 
-          <div class="overflow-x-auto table-scroll-container touch-scroll">
+          <div class="overflow-x-auto table-scroll-container touch-scroll mobile-card-scroll-wrap">
 
-            <table class="w-full text-xs text-left border border-slate-200">
+            <table class="w-full text-xs text-left border border-slate-200 parts-mobile-table">
 
               <thead class="bg-slate-50 font-semibold text-slate-700 border-b">
 
@@ -3115,9 +3115,9 @@
 
           </div>
 
-          <button type="button" onclick="addPartRow()" class="w-full py-2.5 px-4 bg-slate-50/90 hover:bg-red-50 active:bg-red-100 text-red-700 border border-t-0 border-dashed border-slate-300 hover:border-red-300 rounded-b-xl text-xs font-bold flex items-center justify-center space-x-1.5 transition cursor-pointer">
+          <button id="btnAddPartRowBottom" type="button" onclick="addPartRow()" class="w-full py-2.5 px-4 bg-slate-50/90 hover:bg-red-50 active:bg-red-100 text-red-700 border border-t-0 border-dashed border-slate-300 hover:border-red-300 rounded-b-xl text-xs font-bold flex items-center justify-center space-x-1.5 transition cursor-pointer">
             <i data-lucide="plus-circle" class="w-4 h-4"></i>
-            <span>+ เพิ่มแถวอะไหล่ (ต่อแถวถัดไป)</span>
+            <span id="lblAddPartRowBottom">+ เพิ่มแถวอะไหล่ (ต่อแถวถัดไป)</span>
           </button>
 
           <p class="mt-2 text-[11px] text-slate-500">
@@ -4767,7 +4767,7 @@
 
 
 
-  <script src="/app.js?v=20261224_v80_clean_package_bar"></script>
+  <script src="/app.js?v=20261224_v81_split16_mobile_cards"></script>
   <script src="/v2/v2-enhance.js?v=20261223_prod1"></script>
 
 

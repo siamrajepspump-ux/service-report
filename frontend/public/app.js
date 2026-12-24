@@ -447,17 +447,17 @@ function syncSignoffsBetweenPartsAndInspection(inst, prevData) {
   if (!inst || !inst.data || !inst.pumpSetId) return;
   if (inst.code !== "FM-EPS-25" && inst.code !== "FM-EPS-31") return;
   const isParts = inst.code === "FM-EPS-25";
-  const sibCode = isParts ? "FM-EPS-31" : "FM-EPS-25";
   const siblings = (state.packageInstances || []).filter(
-    s => s && s.id !== inst.id && s.code === sibCode && s.pumpSetId === inst.pumpSetId
+    s => s && s.id !== inst.id && (s.code === "FM-EPS-25" || s.code === "FM-EPS-31") && s.pumpSetId === inst.pumpSetId
   );
   if (siblings.length === 0) return;
 
   siblings.forEach(sib => {
     if (!sib.data) sib.data = {};
+    const sibIsParts = sib.code === "FM-EPS-25";
     PARTS_INSP_SIGNOFF_PAIRS.forEach(([k25, k31]) => {
       const srcKey = isParts ? k25 : k31;
-      const dstKey = isParts ? k31 : k25;
+      const dstKey = sibIsParts ? k25 : k31;
       const prevVal = String(prevData?.[srcKey] ?? "").trim();
       const newVal = String(inst.data?.[srcKey] ?? "").trim();
       const sibVal = String(sib.data?.[dstKey] ?? "").trim();
@@ -5294,15 +5294,15 @@ function renderInspectionTable() {
 
       <tr class="hover:bg-slate-50 text-center transition" id="insp_row_${idx}">
 
-        <td class="p-2.5 text-left font-semibold text-slate-800">${row.part}</td>
+        <td class="p-2.5 text-left font-semibold text-slate-800 in-part">${row.part}</td>
 
-        <td class="p-2 text-slate-600 font-medium">${row.pos}</td>
+        <td class="p-2 text-slate-600 font-medium in-pos">${row.pos}</td>
 
-        <td class="p-2 text-amber-900 font-mono font-bold bg-amber-50/70 border-x text-xs whitespace-nowrap">${stdInText}</td>
+        <td class="p-2 text-amber-900 font-mono font-bold bg-amber-50/70 border-x text-xs whitespace-nowrap in-std-in" data-label="เกณฑ์เดิม (in)">${stdInText}</td>
 
-        <td class="p-2 text-emerald-900 font-mono font-bold bg-emerald-50/70 border-x text-xs whitespace-nowrap">${stdMmText}</td>
+        <td class="p-2 text-emerald-900 font-mono font-bold bg-emerald-50/70 border-x text-xs whitespace-nowrap in-std-mm" data-label="เกณฑ์ ISO (mm)">${stdMmText}</td>
 
-        <td class="p-1 bg-blue-50/30">
+        <td class="p-1 bg-blue-50/30 in-in-a" data-label="Incoming A">
 
           <input type="text" id="insp_in_a_${idx}" value="${inA}" placeholder="-" 
 
@@ -5314,7 +5314,7 @@ function renderInspectionTable() {
 
         </td>
 
-        <td class="p-1 bg-blue-50/30">
+        <td class="p-1 bg-blue-50/30 in-in-b" data-label="Incoming B">
 
           <input type="text" id="insp_in_b_${idx}" value="${inB}" placeholder="-" 
 
@@ -5326,7 +5326,7 @@ function renderInspectionTable() {
 
         </td>
 
-        <td class="p-1 bg-green-50/30">
+        <td class="p-1 bg-green-50/30 in-fi-a" data-label="Final A">
 
           <input type="text" id="insp_fi_a_${idx}" value="${fiA}" placeholder="-" 
 
@@ -5336,7 +5336,7 @@ function renderInspectionTable() {
 
         </td>
 
-        <td class="p-1 bg-green-50/30">
+        <td class="p-1 bg-green-50/30 in-fi-b" data-label="Final B">
 
           <input type="text" id="insp_fi_b_${idx}" value="${fiB}" placeholder="-" 
 
@@ -5346,7 +5346,7 @@ function renderInspectionTable() {
 
         </td>
 
-        <td class="p-1">
+        <td class="p-1 in-rem" data-label="หมายเหตุ (Remark)">
 
           <input type="text" id="insp_rem_${idx}" value="${rem}" placeholder="-" class="w-40 p-1 text-center border rounded text-xs focus:ring-2 focus:ring-red-500 bg-white shadow-sm">
 
@@ -5503,6 +5503,8 @@ function evaluateInspectionRow(idx) {
 
 
 
+const MAX_PARTS_PER_SHEET = 16;
+
 function renderPartsTable() {
 
   const tbody = document.getElementById("partsTableTbody");
@@ -5521,22 +5523,37 @@ function renderPartsTable() {
 
 
 
-  const totalPages = (!state.parts || state.parts.length === 0) ? 1 : Math.ceil(state.parts.length / 16);
+  const count = state.parts ? state.parts.length : 0;
 
   const pageBadge = document.getElementById("lblPartsTotalPagesBadge");
 
   if (pageBadge) {
 
-    if (totalPages > 1) {
+    if (count > MAX_PARTS_PER_SHEET) {
 
-      pageBadge.innerHTML = `<span class="text-amber-800 font-bold bg-amber-100 border border-amber-300 px-2 py-0.5 rounded text-[11px] shadow-xs">รวม ${state.parts.length} รายการ (พิมพ์ ${totalPages} หน้าอัตโนมัติ)</span>`;
+      pageBadge.innerHTML = `
+        <span class="inline-flex flex-wrap items-center gap-1.5">
+          <span class="text-amber-800 font-bold bg-amber-100 border border-amber-300 px-2 py-0.5 rounded text-[11px]">เกิน ${MAX_PARTS_PER_SHEET} ช่อง (${count} รายการ)</span>
+          <button type="button" onclick="splitOverflowPartsIntoNextSheet()" class="px-2.5 py-0.5 rounded bg-red-600 hover:bg-red-700 text-white font-bold text-[11px] shadow-xs cursor-pointer transition">✂️ แยกเกิน 16 รายการเป็นใบใหม่</button>
+        </span>`;
+
+    } else if (count === MAX_PARTS_PER_SHEET) {
+
+      pageBadge.innerHTML = `<span class="text-emerald-800 font-bold bg-emerald-100 border border-emerald-300 px-2 py-0.5 rounded text-[11px]">ครบ ${count} / ${MAX_PARTS_PER_SHEET} ช่อง (เพิ่มแถวถัดไปจะขึ้นใบใหม่)</span>`;
 
     } else {
 
-      pageBadge.innerHTML = `<span class="text-slate-600 font-medium bg-slate-100 px-2 py-0.5 rounded text-[11px]">รวม ${state.parts.length} รายการ (1 หน้า)</span>`;
+      pageBadge.innerHTML = `<span class="text-slate-600 font-medium bg-slate-100 px-2 py-0.5 rounded text-[11px]">รวม ${count} / ${MAX_PARTS_PER_SHEET} รายการ</span>`;
 
     }
 
+  }
+
+  const addLbl = document.getElementById("lblAddPartRowBottom");
+  if (addLbl) {
+    addLbl.innerText = count >= MAX_PARTS_PER_SHEET
+      ? "+ เพิ่มรายการที่ 17 (ตัดขึ้นใบรายการเปลี่ยนชิ้นส่วนใบใหม่อัตโนมัติ)"
+      : "+ เพิ่มแถวอะไหล่ (ต่อแถวถัดไป)";
   }
 
 
@@ -5547,25 +5564,25 @@ function renderPartsTable() {
 
     <tr class="hover:bg-slate-50">
 
-      <td class="p-1.5 text-center text-slate-500 font-mono text-xs">${idx + 1}</td>
+      <td class="p-1.5 text-center text-slate-500 font-mono text-xs pt-idx">${idx + 1}</td>
 
-      <td class="p-1"><input type="text" value="${p.description || ''}" placeholder="รายการที่เปลี่ยน/ซ่อม" onchange="updatePart(${idx}, 'description', this.value)" class="w-full p-1 border rounded text-xs"></td>
+      <td class="p-1 pt-desc" data-label="รายการที่เปลี่ยน/ซ่อม"><input type="text" value="${p.description || ''}" placeholder="รายการที่เปลี่ยน/ซ่อม" onchange="updatePart(${idx}, 'description', this.value)" class="w-full p-1 border rounded text-xs"></td>
 
-      <td class="p-1"><input type="text" value="${p.size_model || ''}" placeholder="เช่น ขนาดเพลา / เบอร์ Bearing" onchange="updatePart(${idx}, 'size_model', this.value)" class="w-full p-1 border rounded text-xs font-mono"></td>
+      <td class="p-1 pt-size" data-label="ขนาดรุ่น"><input type="text" value="${p.size_model || ''}" placeholder="เช่น ขนาดเพลา / เบอร์ Bearing" onchange="updatePart(${idx}, 'size_model', this.value)" class="w-full p-1 border rounded text-xs font-mono"></td>
 
-      <td class="p-1 text-center"><input type="number" value="${p.qty || 1}" min="1" onchange="updatePart(${idx}, 'qty', this.value)" class="w-12 p-1 text-center border rounded text-xs font-mono"></td>
+      <td class="p-1 text-center pt-qty" data-label="จำนวน"><input type="number" value="${p.qty || 1}" min="1" onchange="updatePart(${idx}, 'qty', this.value)" class="w-12 p-1 text-center border rounded text-xs font-mono"></td>
 
       ${showPrices ? `
 
-        <td class="p-1 text-right"><input type="text" value="${(p.price !== undefined && p.price !== null && p.price !== 0 && p.price !== '0') ? p.price : ''}" placeholder="ระบุราคา" onchange="updatePart(${idx}, 'price', this.value)" class="w-20 p-1 text-right border rounded text-xs font-mono"></td>
+        <td class="p-1 text-right pt-price" data-label="ราคา/ชิ้น"><input type="text" value="${(p.price !== undefined && p.price !== null && p.price !== 0 && p.price !== '0') ? p.price : ''}" placeholder="ระบุราคา" onchange="updatePart(${idx}, 'price', this.value)" class="w-20 p-1 text-right border rounded text-xs font-mono"></td>
 
-        <td class="p-1 text-right font-mono font-semibold text-slate-800 text-xs">${(p.price && Number(p.price) > 0) ? (Number(p.price) * Number(p.qty || 1)).toLocaleString() + ' ฿' : '-'}</td>
+        <td class="p-1 text-right font-mono font-semibold text-slate-800 text-xs pt-total" data-label="รวม (บาท)">${(p.price && Number(p.price) > 0) ? (Number(p.price) * Number(p.qty || 1)).toLocaleString() + ' ฿' : '-'}</td>
 
       ` : ""}
 
-      <td class="p-1"><input type="text" value="${p.cause || p.symptom || ''}" placeholder="สาเหตุ/อาการ เช่น สึกหรอ, รั่วซึม..." onchange="updatePart(${idx}, 'cause', this.value)" class="w-full p-1 border rounded text-xs"></td>
+      <td class="p-1 pt-cause" data-label="สาเหตุ/อาการ"><input type="text" value="${p.cause || p.symptom || ''}" placeholder="สาเหตุ/อาการ เช่น สึกหรอ, รั่วซึม..." onchange="updatePart(${idx}, 'cause', this.value)" class="w-full p-1 border rounded text-xs"></td>
 
-      <td class="p-1 text-center">
+      <td class="p-1 text-center pt-nr" data-label="N / R">
         <select onchange="updatePart(${idx}, 'nr_status', this.value)" class="w-full p-1 border rounded text-xs font-bold text-center bg-white">
           <option value="" ${!p.nr_status ? 'selected' : ''}>-</option>
           <option value="N" ${p.nr_status === 'N' ? 'selected' : ''}>N</option>
@@ -5573,9 +5590,9 @@ function renderPartsTable() {
         </select>
       </td>
 
-      <td class="p-1 text-center">
+      <td class="p-1 text-center pt-del">
 
-        <button onclick="removePartRow(${idx})" class="text-red-500 hover:text-red-700 p-1"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+        <button onclick="removePartRow(${idx})" class="text-red-500 hover:text-red-700 p-1" title="ลบรายการนี้"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
 
       </td>
 
@@ -5589,36 +5606,127 @@ function renderPartsTable() {
 
 }
 
+function createOverflowPartsSheet(initialParts = [], opts = {}) {
+  saveCurrentActiveInstanceData(true);
+  const srcInst = state.packageInstances.find(i => i.id === state.activeInstanceId && i.code === "FM-EPS-25");
+  const activePs = (srcInst && state.pumpSets.find(p => p.id === srcInst.pumpSetId)) || ensurePumpSetsInitialized();
+  const srcData = srcInst?.data ? JSON.parse(JSON.stringify(srcInst.data)) : {};
+  const def = FORM_DEFS["FM-EPS-25"] || { title: "FM-EPS-25", shortTitle: "รายการเปลี่ยนชิ้นส่วน" };
 
+  // If NOT forceNew, check if a later FM-EPS-25 sheet in the SAME pump set already has room (< 16 rows)
+  if (!opts.forceNew && initialParts.length > 0) {
+    const sameSetSheets = state.packageInstances.filter(i => i.code === "FM-EPS-25" && i.pumpSetId === activePs.id);
+    const curIdx = srcInst ? sameSetSheets.findIndex(s => s.id === srcInst.id) : -1;
+    const nextWithRoom = sameSetSheets.find((s, sIdx) => {
+      if (sIdx <= curIdx) return false;
+      const curLen = Array.isArray(s.data?.parts) ? s.data.parts.length : 0;
+      return curLen + initialParts.length <= MAX_PARTS_PER_SHEET;
+    });
+    if (nextWithRoom) {
+      if (!nextWithRoom.data) nextWithRoom.data = {};
+      if (!Array.isArray(nextWithRoom.data.parts)) nextWithRoom.data.parts = [];
+      nextWithRoom.data.parts.push(...JSON.parse(JSON.stringify(initialParts)));
+      const sheetNo = sameSetSheets.indexOf(nextWithRoom) + 1;
+      renderPackageTabs();
+      if (!opts.stayOnCurrent) selectPackageInstance(nextWithRoom.id);
+      syncDraftAfterFormChange();
+      if (!opts.silent) {
+        showToast(`ใบนี้เต็ม 16 ช่องแล้ว! เพิ่มรายการต่อใน "${def.shortTitle} #${sheetNo}" ให้เรียบร้อยครับ`, 4000);
+      }
+      return nextWithRoom;
+    }
+  }
+
+  // Inherit header, pump/BOM metadata & sign-offs, but keep Incoming/Final detail report boxes INDEPENDENT on the new sheet!
+  const newSheetData = {
+    ...srcData,
+    parts: JSON.parse(JSON.stringify(initialParts)),
+    parts_incoming_report: "",
+    parts_final_report: "",
+    test_pump_note: ""
+  };
+
+  const existingAll = state.packageInstances.filter(i => i.code === "FM-EPS-25");
+  const sameSetList = state.packageInstances.filter(i => i.code === "FM-EPS-25" && i.pumpSetId === activePs.id);
+  const nextSheetNo = sameSetList.length + 1;
+
+  const newId = "inst_" + Date.now() + "_" + Math.floor(Math.random() * 1000).toString();
+  const newInst = {
+    id: newId,
+    code: "FM-EPS-25",
+    title: def.title,
+    num: existingAll.length + 1,
+    pumpSetId: activePs.id,
+    customLabel: activePs.label,
+    data: newSheetData
+  };
+
+  // Insert right after the last FM-EPS-25 of this Pump Set so #1, #2, #3 stay grouped cleanly
+  let insertIdx = state.packageInstances.length;
+  for (let i = state.packageInstances.length - 1; i >= 0; i--) {
+    if (state.packageInstances[i].code === "FM-EPS-25" && state.packageInstances[i].pumpSetId === activePs.id) {
+      insertIdx = i + 1;
+      break;
+    }
+  }
+  state.packageInstances.splice(insertIdx, 0, newInst);
+
+  renderPackageTabs();
+  if (!opts.stayOnCurrent) {
+    selectPackageInstance(newId);
+  }
+  syncDraftAfterFormChange();
+
+  if (!opts.silent) {
+    showToast(`ครบ 16 ช่องแล้ว! สร้าง "${def.shortTitle} #${nextSheetNo}" ให้อัตโนมัติ (ระบุรายละเอียดด้านล่างแยกใบได้อิสระ)`, 4500);
+  }
+  return newInst;
+}
+
+function splitOverflowPartsIntoNextSheet() {
+  if (!state.parts || state.parts.length <= MAX_PARTS_PER_SHEET) return;
+  const allParts = JSON.parse(JSON.stringify(state.parts));
+  state.parts = allParts.slice(0, MAX_PARTS_PER_SHEET);
+  renderPartsTable();
+  saveCurrentActiveInstanceData(true);
+
+  let remaining = allParts.slice(MAX_PARTS_PER_SHEET);
+  let lastCreated = null;
+  let sheetsCreated = 0;
+  while (remaining.length > 0) {
+    const chunk = remaining.slice(0, MAX_PARTS_PER_SHEET);
+    remaining = remaining.slice(MAX_PARTS_PER_SHEET);
+    lastCreated = createOverflowPartsSheet(chunk, { stayOnCurrent: true, silent: true });
+    sheetsCreated++;
+  }
+  if (lastCreated) {
+    selectPackageInstance(lastCreated.id);
+    showToast(`แยกรายการเกิน 16 ช่องออกไปสร้างใบใหม่เพิ่มอีก ${sheetsCreated} ใบเรียบร้อยแล้วครับ!`, 4500);
+  }
+}
 
 function addPartRow() {
-
-  state.parts.push({
-
+  const blankPart = {
     part_no: "",
-
     size_model: "",
-
     description: "",
-
     qty: 1,
-
     cause: "",
-
     nr_status: "",
-
     price: "",
-
     supplier: "-",
-
     sent_date: "-",
-
     finished_date: "-"
+  };
 
-  });
+  if (state.parts && state.parts.length >= MAX_PARTS_PER_SHEET) {
+    createOverflowPartsSheet([blankPart]);
+    return;
+  }
 
+  state.parts.push(blankPart);
   renderPartsTable();
-
+  if (typeof saveCurrentActiveInstanceData === "function") saveCurrentActiveInstanceData();
 }
 
 
@@ -9286,25 +9394,30 @@ function addPartFromBom(bomIndex) {
 
   } else {
 
-    state.parts.push({
-
+    const newBomPart = {
       part_no: partNo,
-
       size_model: "",
-
       description: fullDesc,
-
       qty: item.qty || 1,
-
+      cause: "",
+      nr_status: "",
       price: (item.price && Number(item.price) > 0) ? item.price : "",
-
       supplier: "-",
-
       sent_date: "-",
-
       finished_date: "-"
+    };
 
-    });
+    if (state.parts && state.parts.length >= MAX_PARTS_PER_SHEET) {
+      const bomModalCard = document.getElementById("bomPartsCatalogCard");
+      const wasBomOpen = bomModalCard && !bomModalCard.classList.contains("hidden");
+      createOverflowPartsSheet([newBomPart]);
+      if (wasBomOpen && bomModalCard) bomModalCard.classList.remove("hidden");
+      const searchInput = document.getElementById("bomSearchInput");
+      renderBomPartsTable(searchInput ? searchInput.value : "");
+      return;
+    }
+
+    state.parts.push(newBomPart);
 
     showToast(`เพิ่ม "${desc}" ลงในรายการเปลี่ยนชิ้นส่วนแล้ว`, "success");
 

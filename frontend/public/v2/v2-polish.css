@@ -208,3 +208,215 @@ body.v2-organized #tab-dashboard .rounded-2xl {
     padding: 0.8rem 0.85rem !important;
   }
 }
+
+/* ============================================================================
+   11. ZERO-HORIZONTAL-SCROLL MOBILE CARD VIEW (FM-EPS-25 & FM-EPS-31)
+   PC (>= 768px): keeps exact classic multi-column table.
+   Mobile (< 768px): single-DOM CSS Grid vertical cards (zero left-right scroll).
+   ============================================================================ */
+@media (max-width: 767px) {
+  /* Remove outer horizontal scroll frame on mobile */
+  .mobile-card-scroll-wrap {
+    overflow-x: visible !important;
+  }
+
+  table.parts-mobile-table,
+  table.insp-mobile-table {
+    display: block !important;
+    width: 100% !important;
+    border: none !important;
+    background: transparent !important;
+  }
+
+  table.parts-mobile-table thead,
+  table.insp-mobile-table thead {
+    display: none !important;
+  }
+
+  table.parts-mobile-table tbody,
+  table.insp-mobile-table tbody {
+    display: block !important;
+    width: 100% !important;
+  }
+
+  table.parts-mobile-table tbody.divide-y > :not([hidden]) ~ :not([hidden]),
+  table.insp-mobile-table tbody.divide-y > :not([hidden]) ~ :not([hidden]) {
+    border-top-width: 0 !important;
+  }
+
+  /* ---- FM-EPS-25 (Spare Parts) Mobile Card ---- */
+  table.parts-mobile-table tbody tr {
+    display: grid !important;
+    grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+    gap: 0.45rem !important;
+    background: #ffffff !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 0.85rem !important;
+    padding: 0.7rem !important;
+    margin-bottom: 0.65rem !important;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05) !important;
+    text-align: left !important;
+  }
+
+  table.parts-mobile-table tbody td {
+    display: block !important;
+    padding: 0 !important;
+    border: none !important;
+    width: auto !important;
+    text-align: left !important;
+  }
+
+  table.parts-mobile-table tbody td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: #64748b;
+    margin-bottom: 0.2rem;
+    line-height: 1.2;
+  }
+
+  table.parts-mobile-table tbody td.pt-idx {
+    grid-column: 1 / 6;
+    grid-row: 1;
+    display: flex !important;
+    align-items: center;
+    font-weight: 800;
+    color: #b91c1c;
+    font-size: 12px !important;
+    padding-bottom: 0.35rem !important;
+    border-bottom: 1px solid #f1f5f9 !important;
+  }
+  table.parts-mobile-table tbody td.pt-idx::before {
+    content: "รายการที่ #";
+    display: inline;
+    font-size: 11px;
+    color: #64748b;
+    margin-right: 2px;
+    margin-bottom: 0;
+  }
+
+  table.parts-mobile-table tbody td.pt-del {
+    grid-column: 6 / 7;
+    grid-row: 1;
+    display: flex !important;
+    justify-content: flex-end;
+    align-items: center;
+    padding-bottom: 0.35rem !important;
+    border-bottom: 1px solid #f1f5f9 !important;
+  }
+
+  table.parts-mobile-table tbody td.pt-desc { grid-column: 1 / -1; }
+  table.parts-mobile-table tbody td.pt-size { grid-column: 1 / 4; }
+  table.parts-mobile-table tbody td.pt-qty  { grid-column: 4 / 5; }
+  table.parts-mobile-table tbody td.pt-nr   { grid-column: 5 / 7; }
+  table.parts-mobile-table tbody td.pt-price { grid-column: 1 / 4; }
+  table.parts-mobile-table tbody td.pt-total { grid-column: 4 / 7; }
+  table.parts-mobile-table tbody td.pt-cause { grid-column: 1 / -1; }
+
+  table.parts-mobile-table tbody td input,
+  table.parts-mobile-table tbody td select {
+    width: 100% !important;
+    min-height: 36px;
+    padding: 0.4rem 0.55rem !important;
+    font-size: 13px !important;
+  }
+
+  /* ---- FM-EPS-31 (Inspection Report) Mobile Card ---- */
+  table.insp-mobile-table tbody tr {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 0.45rem !important;
+    background: #ffffff !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 0.85rem !important;
+    padding: 0.7rem !important;
+    margin-bottom: 0.65rem !important;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05) !important;
+    text-align: left !important;
+  }
+
+  table.insp-mobile-table tbody td {
+    display: block !important;
+    width: auto !important;
+    border-radius: 0.55rem;
+    text-align: left !important;
+  }
+
+  table.insp-mobile-table tbody td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 10px;
+    font-weight: 700;
+    color: #475569;
+    margin-bottom: 0.2rem;
+    line-height: 1.2;
+  }
+
+  table.insp-mobile-table tbody td.in-part {
+    grid-column: 1 / 2;
+    padding: 0 0 0.35rem 0 !important;
+    border-bottom: 1px solid #f1f5f9 !important;
+    border-radius: 0;
+    font-size: 13px !important;
+    font-weight: 700;
+    color: #0f172a;
+    display: flex !important;
+    align-items: center;
+  }
+
+  table.insp-mobile-table tbody td.in-pos {
+    grid-column: 2 / 3;
+    padding: 0 0 0.35rem 0 !important;
+    border-bottom: 1px solid #f1f5f9 !important;
+    border-radius: 0;
+    display: flex !important;
+    align-items: center;
+    justify-content: flex-end;
+    font-size: 11px !important;
+    font-weight: 700;
+    color: #475569;
+  }
+
+  table.insp-mobile-table tbody td.in-std-in,
+  table.insp-mobile-table tbody td.in-std-mm {
+    padding: 0.35rem 0.5rem !important;
+    border: 1px solid #e2e8f0 !important;
+    font-size: 11.5px !important;
+    white-space: normal !important;
+  }
+
+  table.insp-mobile-table tbody td.in-in-a,
+  table.insp-mobile-table tbody td.in-in-b {
+    padding: 0.4rem 0.45rem !important;
+    border: 1px solid #bfdbfe !important;
+    background: #eff6ff !important;
+  }
+  table.insp-mobile-table tbody td.in-in-a::before,
+  table.insp-mobile-table tbody td.in-in-b::before {
+    color: #1d4ed8 !important;
+  }
+
+  table.insp-mobile-table tbody td.in-fi-a,
+  table.insp-mobile-table tbody td.in-fi-b {
+    padding: 0.4rem 0.45rem !important;
+    border: 1px solid #bbf7d0 !important;
+    background: #f0fdf4 !important;
+  }
+  table.insp-mobile-table tbody td.in-fi-a::before,
+  table.insp-mobile-table tbody td.in-fi-b::before {
+    color: #15803d !important;
+  }
+
+  table.insp-mobile-table tbody td.in-rem {
+    grid-column: 1 / -1;
+    padding: 0 !important;
+  }
+
+  table.insp-mobile-table tbody td input {
+    width: 100% !important;
+    min-height: 36px;
+    padding: 0.4rem 0.5rem !important;
+    font-size: 13.5px !important;
+  }
+}

@@ -8032,8 +8032,8 @@ function renderPhotoGallery() {
       const isLast = globalIdx === photos.length - 1;
       return `
         <div class="border border-slate-200 rounded-xl overflow-hidden bg-white shadow-sm flex flex-row sm:flex-col group hover:border-purple-400 transition">
-          <div class="w-32 sm:w-full h-auto sm:h-40 aspect-[3/2] bg-slate-100 relative overflow-hidden flex items-center justify-center shrink-0">
-            <img src="${p.url || (p.data_url && p.data_url.startsWith('data:') ? p.data_url : '')}" alt="${p.caption || ''}" class="w-full h-full object-cover">
+          <div class="w-32 sm:w-full h-auto sm:h-40 aspect-[4/3] bg-slate-200/80 relative overflow-hidden flex items-center justify-center shrink-0">
+            <img src="${p.url || (p.data_url && p.data_url.startsWith('data:') ? p.data_url : '')}" alt="${p.caption || ''}" class="w-full h-full object-contain">
             <span class="hidden sm:inline-block absolute top-2 left-2 bg-slate-900/75 text-white text-[10px] font-semibold px-2 py-0.5 rounded-full backdrop-blur-xs">
               ${p.category || 'ทั่วไป'}
             </span>

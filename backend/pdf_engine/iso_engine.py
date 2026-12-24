@@ -2117,12 +2117,12 @@ class IsoPdfEngine:
                 def _wrap_photo_px(text_val: str, first_max_w: float, next_max_w: float, size: float = 9.5, bold: bool = False) -> List[str]:
                     return self._wrap_text_px(text_val, max_w=next_max_w, size=size, bold=bold, first_max_w=first_max_w)
 
-                # 4 Photo Slots: 2 cols x 2 rows (160pt photo height + up to 3 readable Description lines below each photo)
+                # 4 Photo Slots: 2 cols x 2 rows (taller 186pt 4:3 frames so vertical & horizontal photos look full without cropping!)
                 slots = [
-                    {"img_rect": pymupdf.Rect(38, 148, 290, 308), "fig_y": 321, "desc_y": 334, "x": 38, "w": 252},
-                    {"img_rect": pymupdf.Rect(305, 148, 557, 308), "fig_y": 321, "desc_y": 334, "x": 305, "w": 252},
-                    {"img_rect": pymupdf.Rect(38, 368, 290, 528), "fig_y": 541, "desc_y": 554, "x": 38, "w": 252},
-                    {"img_rect": pymupdf.Rect(305, 368, 557, 528), "fig_y": 541, "desc_y": 554, "x": 305, "w": 252},
+                    {"img_rect": pymupdf.Rect(38, 146, 290, 332), "fig_y": 344, "desc_y": 356, "x": 38, "w": 252},
+                    {"img_rect": pymupdf.Rect(305, 146, 557, 332), "fig_y": 344, "desc_y": 356, "x": 305, "w": 252},
+                    {"img_rect": pymupdf.Rect(38, 386, 290, 572), "fig_y": 584, "desc_y": 596, "x": 38, "w": 252},
+                    {"img_rect": pymupdf.Rect(305, 386, 557, 572), "fig_y": 584, "desc_y": 596, "x": 305, "w": 252},
                 ]
 
                 overflow_descriptions: List[Tuple[str, str]] = []  # (fig_label, full_caption)
@@ -2215,30 +2215,30 @@ class IsoPdfEngine:
                     else:
                         page.draw_line(pymupdf.Point(slot["x"] + DESC_LABEL_W, slot["desc_y"] + 2), pymupdf.Point(slot["x"] + slot["w"], slot["desc_y"] + 2), color=(0.75, 0.75, 0.75), width=0.5)
 
-                # Bottom Area (y=592..710): Overflow Full Descriptions (if any) + Recommended Section
-                cur_bottom_y = 594.0
+                # Bottom Area (y=628..712): Overflow Full Descriptions (if any) + Recommended Section
+                cur_bottom_y = 632.0
                 if overflow_descriptions:
-                    self._insert_text(page, 38, cur_bottom_y, "รายละเอียดเพิ่มเติม (Description Continued)", size=10.0, bold=True, color=(0.05, 0.25, 0.55))
-                    cur_bottom_y += 12.5
+                    self._insert_text(page, 38, cur_bottom_y, "รายละเอียดเพิ่มเติม (Description Continued)", size=9.5, bold=True, color=(0.05, 0.25, 0.55))
+                    cur_bottom_y += 11.5
                     ov_lines: List[str] = []
                     for flbl, full_cap in overflow_descriptions:
                         entry = f"Figure {flbl} : {full_cap}"
-                        ov_lines.extend(_wrap_photo_px(entry, first_max_w=516.0, next_max_w=516.0, size=9.2, bold=False))
-                    ov_step = 11.2 if len(ov_lines) <= 4 else 10.0
-                    ov_size = 9.2 if len(ov_lines) <= 4 else 8.5
-                    for ov_t in ov_lines[:5]:
+                        ov_lines.extend(_wrap_photo_px(entry, first_max_w=516.0, next_max_w=516.0, size=8.8, bold=False))
+                    ov_step = 10.2
+                    ov_size = 8.6
+                    for ov_t in ov_lines[:3]:
                         self._insert_text(page, 38, cur_bottom_y, ov_t, size=ov_size, bold=False)
                         page.draw_line(pymupdf.Point(38, cur_bottom_y + 2), pymupdf.Point(557, cur_bottom_y + 2), color=(0.82, 0.82, 0.82), width=0.4)
                         cur_bottom_y += ov_step
-                    cur_bottom_y += 6.0
+                    cur_bottom_y += 4.5
 
                 # Recommended Section (ON EVERY PHOTO PAGE — pixel-wrapped with Thai grapheme safety!)
-                rec_header_y = max(cur_bottom_y, 602.0)
-                self._insert_text(page, 38, rec_header_y, "Recommended", size=11.5, bold=True)
-                avail_rec_h = 708.0 - (rec_header_y + 15.0)
-                rec_step = 18.0 if avail_rec_h >= 68.0 else 14.5
+                rec_header_y = max(cur_bottom_y, 636.0)
+                self._insert_text(page, 38, rec_header_y, "Recommended", size=11.0, bold=True)
+                avail_rec_h = 708.0 - (rec_header_y + 14.0)
+                rec_step = 17.0 if avail_rec_h >= 52.0 else 13.5
                 max_rec_lines = max(2, min(4, int(avail_rec_h // rec_step) + 1))
-                rec_ys = [rec_header_y + 15.0 + idx_r * rec_step for idx_r in range(max_rec_lines)]
+                rec_ys = [rec_header_y + 14.0 + idx_r * rec_step for idx_r in range(max_rec_lines)]
                 for r_y in rec_ys:
                     if r_y <= 710.0:
                         page.draw_line(pymupdf.Point(38, r_y), pymupdf.Point(557, r_y), color=(0.7, 0.7, 0.7), width=0.5)
@@ -2300,18 +2300,18 @@ class IsoPdfEngine:
         img_path: Optional[str] = None,
         b64: Optional[str] = None,
         target_w: float = 250.0,
-        target_h: float = 158.0,
+        target_h: float = 184.0,
     ) -> Optional[bytes]:
         """
-        Prepares a photo for the 4-up Photo Report box with ZERO distortion (never stretched/squashed):
-          - Applies EXIF orientation so iPhone/Android vertical photos are always upright.
-          - Center-crops proportionally to fill the landscape frame cleanly (edge-to-edge for all
-            standard landscape, square, and 3:4 portrait camera/album photos).
-          - For ultra-tall narrow photos (ratio < 0.65, e.g. 9:16), limits vertical crop gently
-            to ratio ~1.15 so tall subjects aren't excessively cut off while still filling cleanly.
+        Prepares a photo for the 4-up Photo Report box with ZERO CROPPING and ZERO DISTORTION:
+          - Applies EXIF orientation so iPhone/Android photos are always right-side-up.
+          - Preserves 100% of the photographed subject (never cuts top/bottom/sides, never stretches).
+          - When the photo aspect ratio differs from the frame (e.g. vertical 3:4 / 9:16 phone photo
+            in a 4:3 frame), fills the remaining frame edges cleanly with a soft light Gaussian-blurred
+            backdrop of the same photo so the frame looks full, balanced, and publication-ready.
         """
         try:
-            from PIL import Image, ImageOps
+            from PIL import Image, ImageOps, ImageFilter, ImageDraw
             import io
 
             im = None
@@ -2325,11 +2325,11 @@ class IsoPdfEngine:
 
             im = ImageOps.exif_transpose(im)
             if im.mode in ("RGBA", "LA", "P"):
-                bg = Image.new("RGB", im.size, (255, 255, 255))
+                bg_alpha = Image.new("RGB", im.size, (255, 255, 255))
                 if im.mode == "P":
                     im = im.convert("RGBA")
-                bg.paste(im, mask=im.split()[-1] if im.mode in ("RGBA", "LA") else None)
-                im = bg
+                bg_alpha.paste(im, mask=im.split()[-1] if im.mode in ("RGBA", "LA") else None)
+                im = bg_alpha
             elif im.mode != "RGB":
                 im = im.convert("RGB")
 
@@ -2337,32 +2337,45 @@ class IsoPdfEngine:
             if w <= 0 or h <= 0:
                 return None
 
+            dst_w = 1000
+            dst_h = max(100, int(round(dst_w * float(target_h) / float(target_w))))
             src_ratio = w / float(h)
-            dst_ratio = float(target_w) / float(target_h)  # ~1.582
+            dst_ratio = dst_w / float(dst_h)
 
-            if src_ratio > dst_ratio * 1.02:
-                # Wider than box -> center-crop left/right cleanly to exact box aspect ratio
-                new_w = max(1, int(round(h * dst_ratio)))
-                x0 = (w - new_w) // 2
-                im = im.crop((x0, 0, x0 + new_w, h))
-            elif src_ratio < dst_ratio * 0.98:
-                # Taller than box -> center-crop top/bottom without distorting proportions!
-                # Standard 3:4 (0.75) & 2:3 (0.67) portrait photos crop cleanly to full box (dst_ratio).
-                # Ultra-tall 9:16 (0.56) caps crop gently to 1.15 so subject isn't over-cropped.
-                effective_ratio = dst_ratio if src_ratio >= 0.65 else min(dst_ratio, 1.15)
-                new_h = max(1, int(round(w / effective_ratio)))
-                if new_h < h:
-                    y0 = (h - new_h) // 2
-                    im = im.crop((0, y0, w, y0 + new_h))
+            # 1. If already very close to frame ratio (e.g. 4:3 landscape), fit cleanly at full frame with no blur needed
+            if 0.94 <= (src_ratio / dst_ratio) <= 1.06:
+                fitted = ImageOps.fit(im, (dst_w, dst_h), method=Image.Resampling.LANCZOS, centering=(0.5, 0.5))
+                out_buf = io.BytesIO()
+                fitted.save(out_buf, format="JPEG", quality=88, optimize=True)
+                return out_buf.getvalue()
 
-            # Resize to crisp print resolution (max 1100px wide) to keep PDF sharp & fast
-            max_px = 1100
-            cw, ch = im.size
-            if cw > max_px or ch > max_px:
-                im.thumbnail((max_px, max_px), Image.Resampling.LANCZOS)
+            # 2. Soft blurred backdrop filling 100% of frame (airy & print-friendly)
+            bg_small = ImageOps.fit(im, (250, max(50, int(round(250 * dst_h / dst_w)))), method=Image.Resampling.BILINEAR)
+            bg_blurred = bg_small.filter(ImageFilter.GaussianBlur(radius=9)).resize((dst_w, dst_h), Image.Resampling.BILINEAR)
+            white_veil = Image.new("RGB", (dst_w, dst_h), (248, 250, 252))
+            canvas = Image.blend(bg_blurred, white_veil, 0.28)
+
+            # 3. 100% UNCROPPED & UNDISTORTED foreground photo centered inside the frame
+            scale = min(dst_w / float(w), dst_h / float(h))
+            fg_w = max(1, int(round(w * scale)))
+            fg_h = max(1, int(round(h * scale)))
+            fg = im.resize((fg_w, fg_h), Image.Resampling.LANCZOS)
+
+            ox = (dst_w - fg_w) // 2
+            oy = (dst_h - fg_h) // 2
+            canvas.paste(fg, (ox, oy))
+
+            # Subtle clean hairline around the sharp foreground edges so it separates crisply from the soft backdrop
+            draw = ImageDraw.Draw(canvas)
+            if ox > 2:
+                draw.line([(ox, 0), (ox, dst_h - 1)], fill=(255, 255, 255), width=2)
+                draw.line([(ox + fg_w - 1, 0), (ox + fg_w - 1, dst_h - 1)], fill=(255, 255, 255), width=2)
+            if oy > 2:
+                draw.line([(0, oy), (dst_w - 1, oy)], fill=(255, 255, 255), width=2)
+                draw.line([(0, oy + fg_h - 1), (dst_w - 1, oy + fg_h - 1)], fill=(255, 255, 255), width=2)
 
             out_buf = io.BytesIO()
-            im.save(out_buf, format="JPEG", quality=88, optimize=True)
+            canvas.save(out_buf, format="JPEG", quality=88, optimize=True)
             return out_buf.getvalue()
         except Exception as e:
             print(f"[PhotoReport] Fit-to-frame notice: {e}")

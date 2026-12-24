@@ -7748,6 +7748,11 @@ async function handlePhotoUpload(files) {
     activePhotoInst.data.photos = JSON.parse(JSON.stringify(state.activePhotoReportPhotos));
   }
 
+  // Jump automatically to the page containing the newly uploaded photo(s) unless user is in "all" view
+  if (state.activePhotoPageView !== "all" && state.activePhotoReportPhotos.length > 0) {
+    state.activePhotoPageView = Math.max(0, Math.ceil(state.activePhotoReportPhotos.length / 4) - 1);
+  }
+
   renderPhotoGallery();
   if (typeof syncDraftAfterFormChange === "function") syncDraftAfterFormChange();
   else if (typeof scheduleAutoSaveDraft === "function") scheduleAutoSaveDraft();
@@ -7941,6 +7946,11 @@ async function loadTicketPhotos(ticketNo) {
 
 
 
+function selectPhotoGalleryPage(pageKey) {
+  state.activePhotoPageView = pageKey;
+  renderPhotoGallery();
+}
+
 function renderPhotoGallery() {
   const gallery = document.getElementById("photoGallery");
   if (!gallery) return;
@@ -7950,6 +7960,7 @@ function renderPhotoGallery() {
   if (countEl) countEl.innerText = photos.length;
 
   if (photos.length === 0) {
+    state.activePhotoPageView = 0;
     gallery.innerHTML = `
       <div class="py-12 text-center text-xs text-slate-400 bg-slate-50/60 rounded-2xl border border-dashed border-slate-200">
         <i data-lucide="image" class="w-8 h-8 text-slate-300 mx-auto mb-2"></i>
@@ -7969,8 +7980,47 @@ function renderPhotoGallery() {
   const photosPerPage = 4;
   const numPages = Math.max(1, Math.ceil(photos.length / photosPerPage));
 
+  // Normalize active page selection (0..numPages-1 or "all")
+  if (state.activePhotoPageView === undefined || state.activePhotoPageView === null) {
+    state.activePhotoPageView = 0;
+  }
+  if (state.activePhotoPageView !== "all") {
+    const pv = Number(state.activePhotoPageView);
+    if (isNaN(pv) || pv < 0) state.activePhotoPageView = 0;
+    else if (pv >= numPages) state.activePhotoPageView = numPages - 1;
+  }
+  const activeView = state.activePhotoPageView;
+
+  // Compact Page Tabs Bar when there are 2+ pages so users never get lost scrolling 10-20+ photos
   let html = "";
+  if (numPages > 1) {
+    const tabBtns = [];
+    for (let p = 0; p < numPages; p++) {
+      const sNum = p * photosPerPage + 1;
+      const eNum = Math.min((p + 1) * photosPerPage, photos.length);
+      const isAct = activeView === p;
+      tabBtns.push(`
+        <button type="button" onclick="selectPhotoGalleryPage(${p})" class="px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer shrink-0 whitespace-nowrap flex items-center space-x-1.5 ${isAct ? 'bg-amber-600 text-white shadow-sm ring-2 ring-amber-300' : 'bg-white hover:bg-amber-50 text-slate-700 border border-slate-200'}">
+          <span>แผ่นที่ ${p + 1}</span>
+          <span class="text-[10px] ${isAct ? 'bg-amber-700/70 text-amber-50' : 'bg-slate-100 text-slate-500'} px-1.5 py-0.5 rounded-full">รูป ${sNum}-${eNum}</span>
+        </button>
+      `);
+    }
+    const isAllAct = activeView === "all";
+    tabBtns.push(`
+      <button type="button" onclick="selectPhotoGalleryPage('all')" class="px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer shrink-0 whitespace-nowrap ${isAllAct ? 'bg-slate-800 text-white shadow-sm' : 'bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200'}">
+        ดูทั้งหมด (${photos.length} รูป)
+      </button>
+    `);
+    html += `
+      <div class="mb-3 p-2 bg-amber-50/70 border border-amber-200/80 rounded-2xl flex items-center gap-1.5 overflow-x-auto touch-scroll scrollbar-none">
+        ${tabBtns.join("")}
+      </div>
+    `;
+  }
+
   for (let pIdx = 0; pIdx < numPages; pIdx++) {
+    if (activeView !== "all" && activeView !== pIdx) continue;
     const chunk = photos.slice(pIdx * photosPerPage, (pIdx + 1) * photosPerPage);
     const startNum = pIdx * photosPerPage + 1;
     const endNum = Math.min((pIdx + 1) * photosPerPage, photos.length);
@@ -7981,27 +8031,27 @@ function renderPhotoGallery() {
       const isFirst = globalIdx === 0;
       const isLast = globalIdx === photos.length - 1;
       return `
-        <div class="border border-slate-200 rounded-xl overflow-hidden bg-white shadow-sm flex flex-col group hover:border-purple-400 transition">
-          <div class="h-44 bg-slate-100 relative overflow-hidden flex items-center justify-center">
+        <div class="border border-slate-200 rounded-xl overflow-hidden bg-white shadow-sm flex flex-row sm:flex-col group hover:border-purple-400 transition">
+          <div class="w-32 sm:w-full h-auto sm:h-40 aspect-[3/2] bg-slate-100 relative overflow-hidden flex items-center justify-center shrink-0">
             <img src="${p.url || (p.data_url && p.data_url.startsWith('data:') ? p.data_url : '')}" alt="${p.caption || ''}" class="w-full h-full object-cover">
-            <span class="absolute top-2 left-2 bg-slate-900/75 text-white text-[10px] font-semibold px-2 py-0.5 rounded-full backdrop-blur-xs">
+            <span class="hidden sm:inline-block absolute top-2 left-2 bg-slate-900/75 text-white text-[10px] font-semibold px-2 py-0.5 rounded-full backdrop-blur-xs">
               ${p.category || 'ทั่วไป'}
             </span>
-            <div class="absolute top-2 right-2 flex items-center space-x-1 opacity-95 sm:opacity-85 sm:group-hover:opacity-100 transition">
-              <button type="button" onclick="triggerReplacePhoto('${p.id}')" title="เปลี่ยนเฉพาะภาพนี้ (คงตำแหน่งและคำอธิบายเดิม)" class="px-2 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[10px] font-bold flex items-center space-x-1 shadow cursor-pointer">
+            <div class="absolute top-1.5 right-1.5 sm:top-2 sm:right-2 flex items-center space-x-1 opacity-95 sm:opacity-85 sm:group-hover:opacity-100 transition">
+              <button type="button" onclick="triggerReplacePhoto('${p.id}')" title="เปลี่ยนเฉพาะภาพนี้ (คงตำแหน่งและคำอธิบายเดิม)" class="p-1.5 sm:px-2 sm:py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[10px] font-bold flex items-center space-x-1 shadow cursor-pointer">
                 <i data-lucide="refresh-cw" class="w-3 h-3"></i>
-                <span>เปลี่ยนรูป</span>
+                <span class="hidden sm:inline">เปลี่ยนรูป</span>
               </button>
               <button type="button" onclick="deletePhoto('${p.id}')" title="ลบภาพนี้" class="p-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg shadow cursor-pointer">
-                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                <i data-lucide="trash-2" class="w-3 h-3 sm:w-3.5 sm:h-3.5"></i>
               </button>
             </div>
           </div>
-          <div class="p-3 flex-1 flex flex-col justify-between space-y-2 bg-slate-50/50">
+          <div class="p-2 sm:p-3 flex-1 min-w-0 flex flex-col justify-between space-y-1.5 sm:space-y-2 bg-slate-50/50">
             <div class="flex items-center justify-between gap-1">
-              <div class="flex items-center space-x-1.5">
-                <span class="text-[11px] font-bold text-slate-700 whitespace-nowrap">Figure :</span>
-                <input type="text" id="photo_fig_${p.id}" value="${p.figure || (globalIdx + 1)}" oninput="updatePhotoField('${p.id}', 'figure', this.value)" onchange="updatePhotoField('${p.id}', 'figure', this.value)" class="w-14 p-1 border rounded text-xs font-bold text-center bg-white border-slate-300 focus:border-purple-500">
+              <div class="flex items-center space-x-1">
+                <span class="text-[11px] font-bold text-slate-700 whitespace-nowrap">Fig :</span>
+                <input type="text" id="photo_fig_${p.id}" value="${p.figure || (globalIdx + 1)}" oninput="updatePhotoField('${p.id}', 'figure', this.value)" onchange="updatePhotoField('${p.id}', 'figure', this.value)" class="w-11 sm:w-14 p-1 border rounded text-xs font-bold text-center bg-white border-slate-300 focus:border-purple-500">
               </div>
               <div class="flex items-center space-x-1" title="สลับลำดับรูปภาพ">
                 <button type="button" onclick="movePhoto('${p.id}', -1)" ${isFirst ? 'disabled' : ''} title="เลื่อนไปก่อนหน้า" class="p-1 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition">
@@ -8013,8 +8063,7 @@ function renderPhotoGallery() {
               </div>
             </div>
             <div>
-              <label class="block text-[10px] font-medium text-slate-500 mb-0.5">Description :</label>
-              <textarea id="photo_caption_${p.id}" rows="2" oninput="updatePhotoField('${p.id}', 'caption', this.value)" onchange="updatePhotoField('${p.id}', 'caption', this.value)" placeholder="คำอธิบายภาพ..." class="w-full p-1.5 border rounded text-xs bg-white border-slate-300 focus:border-purple-500 resize-none leading-tight">${p.caption || ""}</textarea>
+              <textarea id="photo_caption_${p.id}" rows="2" oninput="updatePhotoField('${p.id}', 'caption', this.value)" onchange="updatePhotoField('${p.id}', 'caption', this.value)" placeholder="คำอธิบายภาพ (Description)..." class="w-full p-1.5 border rounded text-xs bg-white border-slate-300 focus:border-purple-500 resize-none leading-tight">${p.caption || ""}</textarea>
             </div>
           </div>
         </div>
@@ -8022,28 +8071,28 @@ function renderPhotoGallery() {
     }).join("");
 
     html += `
-      <div class="border border-slate-200 rounded-2xl bg-white shadow-sm overflow-hidden mb-6">
+      <div class="border border-slate-200 rounded-2xl bg-white shadow-sm overflow-hidden mb-4">
         <!-- Page Header -->
-        <div class="flex items-center justify-between px-4 py-3 bg-gradient-to-r from-slate-50 to-amber-50/40 border-b border-slate-200">
-          <div class="flex items-center space-x-2.5">
+        <div class="flex items-center justify-between px-3.5 sm:px-4 py-2.5 sm:py-3 bg-gradient-to-r from-slate-50 to-amber-50/40 border-b border-slate-200">
+          <div class="flex items-center space-x-2">
             <span class="px-2.5 py-1 bg-amber-600 text-white font-bold text-xs rounded-lg flex items-center shadow-xs">
-              <i data-lucide="file-text" class="w-3.5 h-3.5 mr-1.5"></i>
-              แผ่นที่ ${pIdx + 1}
+              <i data-lucide="file-text" class="w-3.5 h-3.5 mr-1"></i>
+              แผ่นที่ ${pIdx + 1} / ${numPages}
             </span>
-            <span class="text-xs font-semibold text-slate-700">รูปภาพที่ ${startNum} - ${endNum}</span>
+            <span class="text-xs font-semibold text-slate-700">รูปที่ ${startNum} - ${endNum}</span>
           </div>
           <span class="text-[11px] font-medium text-slate-500 bg-white px-2.5 py-0.5 rounded-full border border-slate-200">
             ${chunk.length} / 4 รูป
           </span>
         </div>
 
-        <!-- 4-photo Grid -->
-        <div class="p-4 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+        <!-- 4-photo Grid (compact horizontal cards on mobile, 2/4-col grid on tablet/PC) -->
+        <div class="p-2.5 sm:p-4 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-4">
           ${chunkHtml}
         </div>
 
         <!-- Dedicated Recommended for this page -->
-        <div class="px-4 py-3.5 bg-amber-50/50 border-t border-amber-200/60">
+        <div class="px-3.5 sm:px-4 py-3 bg-amber-50/50 border-t border-amber-200/60">
           <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5 flex items-center justify-between">
             <span class="flex items-center space-x-1.5 text-amber-900">
               <i data-lucide="clipboard-check" class="w-4 h-4 text-amber-600"></i>
@@ -8054,9 +8103,8 @@ function renderPhotoGallery() {
           <textarea id="photo_rec_page_${pIdx}" rows="2" 
             oninput="updatePhotoPageRec(${pIdx}, this.value)"
             onchange="updatePhotoPageRec(${pIdx}, this.value)"
-            placeholder="ระบุคำแนะนำหรือข้อเสนอแนะสำหรับรูปภาพในแผ่นที่ ${pIdx + 1} (จะพิมพ์ลงในส่วน Recommended ของแผ่นที่ ${pIdx + 1} ทั้ง PDF และ Excel)..."
-            class="w-full p-2.5 border border-slate-300 rounded-lg text-sm bg-white focus:bg-white focus:border-amber-500 focus:ring-2 focus:ring-amber-200 transition resize-y">${recVal}</textarea>
-          <p class="mt-1 text-[11px] text-slate-500">ข้อความนี้จะแสดงบนเส้นบรรทัด Recommended ของหน้ารายงานภาพแผ่นที่ ${pIdx + 1} ทั้งในไฟล์ PDF และ Excel</p>
+            placeholder="ระบุคำแนะนำหรือข้อเสนอแนะสำหรับรูปภาพในแผ่นที่ ${pIdx + 1}..."
+            class="w-full p-2 border border-slate-300 rounded-lg text-xs sm:text-sm bg-white focus:bg-white focus:border-amber-500 focus:ring-2 focus:ring-amber-200 transition resize-y">${recVal}</textarea>
         </div>
       </div>
     `;
@@ -11042,6 +11090,103 @@ function renderPdfLinks(ticketNo, files, drivePdfUrl) {
 
 // =============================================================================
 
+let _pdfJsLoadPromise = null;
+function ensurePdfJsLoaded() {
+  if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+  if (_pdfJsLoadPromise) return _pdfJsLoadPromise;
+  _pdfJsLoadPromise = new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
+    s.onload = () => {
+      if (window.pdfjsLib) {
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+        resolve(window.pdfjsLib);
+      } else {
+        reject(new Error("pdfjsLib unavailable"));
+      }
+    };
+    s.onerror = () => reject(new Error("Failed to load PDF.js"));
+    document.head.appendChild(s);
+  });
+  return _pdfJsLoadPromise;
+}
+
+let _mobilePdfRenderSeq = 0;
+async function renderMobilePdfPreview(safeUrl, preloadedBlob = null) {
+  const viewer = document.getElementById("pdfModalMobileViewer");
+  const iframe = document.getElementById("pdfModalIframe");
+  if (!viewer) return;
+
+  const seq = ++_mobilePdfRenderSeq;
+  if (iframe) iframe.classList.add("hidden");
+  viewer.classList.remove("hidden");
+  viewer.innerHTML = `
+    <div class="py-12 text-center text-xs text-slate-600 space-y-2">
+      <div class="w-7 h-7 border-3 border-red-600 border-t-transparent rounded-full animate-spin mx-auto"></div>
+      <div class="font-semibold">กำลังแสดงตัวอย่าง PDF พอดีจอมือถือ...</div>
+    </div>
+  `;
+
+  try {
+    const pdfjsLib = await ensurePdfJsLoaded();
+    if (seq !== _mobilePdfRenderSeq) return;
+
+    let arrayBuf = null;
+    if (preloadedBlob instanceof Blob) {
+      arrayBuf = await preloadedBlob.arrayBuffer();
+    } else {
+      const resp = await fetch(safeUrl, { cache: "no-store" });
+      if (!resp.ok) throw new Error("HTTP " + resp.status);
+      arrayBuf = await resp.arrayBuffer();
+    }
+    if (seq !== _mobilePdfRenderSeq) return;
+
+    const pdfDoc = await pdfjsLib.getDocument({ data: arrayBuf }).promise;
+    if (seq !== _mobilePdfRenderSeq) return;
+
+    viewer.innerHTML = "";
+    const containerW = Math.max(280, (viewer.clientWidth || window.innerWidth) - 20);
+    const dpr = Math.min(window.devicePixelRatio || 2, 2.5);
+
+    for (let pageNum = 1; pageNum <= pdfDoc.numPages; pageNum++) {
+      if (seq !== _mobilePdfRenderSeq) return;
+      const page = await pdfDoc.getPage(pageNum);
+      const baseVp = page.getViewport({ scale: 1.0 });
+      const fitScale = containerW / baseVp.width;
+      const vp = page.getViewport({ scale: fitScale * dpr });
+
+      const wrap = document.createElement("div");
+      wrap.className = "bg-white rounded-xl shadow-md border border-slate-300 overflow-hidden";
+
+      const badge = document.createElement("div");
+      badge.className = "px-3 py-1 bg-slate-100 border-b border-slate-200 text-[10px] font-bold text-slate-500 flex items-center justify-between";
+      badge.innerHTML = `<span>หน้า ${pageNum} จาก ${pdfDoc.numPages}</span><span>พอดีหน้าจอ 100%</span>`;
+
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.floor(vp.width);
+      canvas.height = Math.floor(vp.height);
+      canvas.style.width = "100%";
+      canvas.style.height = "auto";
+      canvas.style.display = "block";
+
+      wrap.appendChild(badge);
+      wrap.appendChild(canvas);
+      viewer.appendChild(wrap);
+
+      const ctx = canvas.getContext("2d");
+      await page.render({ canvasContext: ctx, viewport: vp }).promise;
+    }
+  } catch (err) {
+    console.warn("[MobilePdfPreview] fallback to iframe:", err);
+    if (seq !== _mobilePdfRenderSeq) return;
+    viewer.classList.add("hidden");
+    if (iframe) {
+      iframe.classList.remove("hidden");
+      iframe.src = safeUrl;
+    }
+  }
+}
+
 function openPdfModal(title, url, customDownloadFilename = "", preloadedBlob = null) {
   const sep = url.includes("?") ? "&" : "?";
   const safeUrl = encodeURI(url) + `${sep}_t=${Date.now()}`;
@@ -11050,7 +11195,18 @@ function openPdfModal(title, url, customDownloadFilename = "", preloadedBlob = n
   if (titleEl) titleEl.innerText = title;
 
   const iframe = document.getElementById("pdfModalIframe");
-  if (iframe) iframe.src = safeUrl;
+  const mobileViewer = document.getElementById("pdfModalMobileViewer");
+  const useMobileCanvas = (typeof isMobileBrowser === "function" && isMobileBrowser()) || window.innerWidth < 768;
+  if (useMobileCanvas && mobileViewer) {
+    if (iframe) iframe.src = "about:blank";
+    renderMobilePdfPreview(safeUrl, preloadedBlob);
+  } else {
+    if (mobileViewer) mobileViewer.classList.add("hidden");
+    if (iframe) {
+      iframe.classList.remove("hidden");
+      iframe.src = safeUrl;
+    }
+  }
 
   const dlBtn = document.getElementById("pdfModalDownloadBtn");
   if (dlBtn) dlBtn.href = safeDownloadUrl;

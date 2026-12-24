@@ -2138,15 +2138,26 @@ class IsoPdfEngine:
 
                     if p_info:
                         img_path, b64 = self._resolve_photo_file(p_info, ticket)
-                        if img_path and os.path.exists(img_path):
+                        inner = pymupdf.Rect(slot["img_rect"].x0 + 1, slot["img_rect"].y0 + 1, slot["img_rect"].x1 - 1, slot["img_rect"].y1 - 1)
+                        fitted_bytes = self._prepare_fitted_photo_bytes(
+                            img_path=img_path,
+                            b64=b64,
+                            target_w=inner.width,
+                            target_h=inner.height,
+                        )
+                        if fitted_bytes:
                             try:
-                                inner = pymupdf.Rect(slot["img_rect"].x0 + 1, slot["img_rect"].y0 + 1, slot["img_rect"].x1 - 1, slot["img_rect"].y1 - 1)
+                                page.insert_image(inner, stream=fitted_bytes, keep_proportion=True)
+                            except Exception as e:
+                                print(f"[PhotoReport] Error inserting fitted image: {e}")
+                        elif img_path and os.path.exists(img_path):
+                            try:
                                 page.insert_image(inner, filename=img_path, keep_proportion=True)
                             except Exception as e:
                                 print(f"[PhotoReport] Error inserting image {img_path}: {e}")
                         elif b64:
                             try:
-                                self._insert_signature(page, (slot["img_rect"].x0 + 1, slot["img_rect"].y0 + 1, slot["img_rect"].x1 - 1, slot["img_rect"].y1 - 1), b64)
+                                self._insert_signature(page, (inner.x0, inner.y0, inner.x1, inner.y1), b64)
                             except Exception as e:
                                 print(f"[PhotoReport] Error inserting b64 image: {e}")
 
@@ -2283,6 +2294,79 @@ class IsoPdfEngine:
         doc.save(output_path, garbage=4, deflate=True, clean=True)
         doc.close()
         return output_path
+
+    def _prepare_fitted_photo_bytes(
+        self,
+        img_path: Optional[str] = None,
+        b64: Optional[str] = None,
+        target_w: float = 250.0,
+        target_h: float = 158.0,
+    ) -> Optional[bytes]:
+        """
+        Prepares a photo for the 4-up Photo Report box with ZERO distortion (never stretched/squashed):
+          - Applies EXIF orientation so iPhone/Android vertical photos are always upright.
+          - Center-crops proportionally to fill the landscape frame cleanly (edge-to-edge for all
+            standard landscape, square, and 3:4 portrait camera/album photos).
+          - For ultra-tall narrow photos (ratio < 0.65, e.g. 9:16), limits vertical crop gently
+            to ratio ~1.15 so tall subjects aren't excessively cut off while still filling cleanly.
+        """
+        try:
+            from PIL import Image, ImageOps
+            import io
+
+            im = None
+            if img_path and os.path.exists(img_path):
+                im = Image.open(img_path)
+            elif b64:
+                raw_b64 = b64.split(",", 1)[1] if "," in b64 else b64
+                im = Image.open(io.BytesIO(base64.b64decode(raw_b64)))
+            if im is None:
+                return None
+
+            im = ImageOps.exif_transpose(im)
+            if im.mode in ("RGBA", "LA", "P"):
+                bg = Image.new("RGB", im.size, (255, 255, 255))
+                if im.mode == "P":
+                    im = im.convert("RGBA")
+                bg.paste(im, mask=im.split()[-1] if im.mode in ("RGBA", "LA") else None)
+                im = bg
+            elif im.mode != "RGB":
+                im = im.convert("RGB")
+
+            w, h = im.size
+            if w <= 0 or h <= 0:
+                return None
+
+            src_ratio = w / float(h)
+            dst_ratio = float(target_w) / float(target_h)  # ~1.582
+
+            if src_ratio > dst_ratio * 1.02:
+                # Wider than box -> center-crop left/right cleanly to exact box aspect ratio
+                new_w = max(1, int(round(h * dst_ratio)))
+                x0 = (w - new_w) // 2
+                im = im.crop((x0, 0, x0 + new_w, h))
+            elif src_ratio < dst_ratio * 0.98:
+                # Taller than box -> center-crop top/bottom without distorting proportions!
+                # Standard 3:4 (0.75) & 2:3 (0.67) portrait photos crop cleanly to full box (dst_ratio).
+                # Ultra-tall 9:16 (0.56) caps crop gently to 1.15 so subject isn't over-cropped.
+                effective_ratio = dst_ratio if src_ratio >= 0.65 else min(dst_ratio, 1.15)
+                new_h = max(1, int(round(w / effective_ratio)))
+                if new_h < h:
+                    y0 = (h - new_h) // 2
+                    im = im.crop((0, y0, w, y0 + new_h))
+
+            # Resize to crisp print resolution (max 1100px wide) to keep PDF sharp & fast
+            max_px = 1100
+            cw, ch = im.size
+            if cw > max_px or ch > max_px:
+                im.thumbnail((max_px, max_px), Image.Resampling.LANCZOS)
+
+            out_buf = io.BytesIO()
+            im.save(out_buf, format="JPEG", quality=88, optimize=True)
+            return out_buf.getvalue()
+        except Exception as e:
+            print(f"[PhotoReport] Fit-to-frame notice: {e}")
+            return None
 
     def generate_photo_report_excel(self, data: Dict[str, Any], photos: List[Dict[str, Any]], output_path: str) -> str:
         """
@@ -2819,8 +2903,8 @@ class IsoPdfEngine:
             except Exception:
                 issue_date = str(raw_created).strip()
 
-        _txt(359, 108, f"Service Request No. : {t_no}", size=12.5)
-        _txt(359, 124, f"Issue Date : {_clean(issue_date)}", size=12.5)
+        _txt(335, 108, f"Service Request No. : {t_no}", size=12.0)
+        _txt(335, 124, f"Issue Date : {_clean(issue_date)}", size=12.0)
 
         def _dash_sr(val: Any) -> str:
             if val is None:
@@ -2830,16 +2914,16 @@ class IsoPdfEngine:
                 return "-"
             return s
 
-        # 3. Company & Site
+        # 3. Company & Site (wrapped cleanly within A4 margins so nothing ever clips right edge)
         cust = _dash_sr(data.get("Organization Name") or data.get("Customer") or data.get("customer")).replace("Accounts::::", "").strip() or "-"
         contact = _dash_sr(data.get("Site Contact Person") or data.get("ContactPerson") or data.get("contact_person"))
         phone = _dash_sr(data.get("Site Contact Phone") or data.get("ContactPhone") or data.get("contact_phone"))
         addr = _dash_sr(data.get("Address or Site") or data.get("Site") or data.get("site"))
 
-        _txt(68, 155, f"Company name : {cust}", size=12.5)
-        _txt(68, 175, f"Site Contact Person : {contact}", size=12.5)
-        _txt(68, 195, f"Site Contact Phone : {phone}", size=12.5)
-        _txt(68, 215, f"Address / Site : {addr}", size=12.5)
+        self._insert_text(page, 68, 155, f"Company name : {cust}", size=12.5, max_w=472.0)
+        self._insert_text(page, 68, 175, f"Site Contact Person : {contact}", size=12.5, max_w=472.0)
+        self._insert_text(page, 68, 195, f"Site Contact Phone : {phone}", size=12.5, max_w=472.0)
+        self._insert_text(page, 68, 215, f"Address / Site : {addr}", size=12.5, max_w=472.0)
 
         # 4. Two Columns
         so = _dash_sr(data.get("Sales Orders") or data.get("SalesOrder") or data.get("sales_order"))
@@ -2867,9 +2951,9 @@ class IsoPdfEngine:
         _txt(68, 256, f"Product : {prod}", size=12.5)
         _txt(68, 272, f"Serial No. : {serial}", size=12.5)
 
-        _txt(275, 240, f"Request By : {req_by}", size=12.5)
-        _txt(275, 256, f"Pump Model : {model}", size=12.5)
-        _txt(275, 272, f"Type : {typ}", size=12.5)
+        self._insert_text(page, 275, 240, f"Request By : {req_by}", size=12.5, max_w=265.0)
+        self._insert_text(page, 275, 256, f"Pump Model : {model}", size=12.5, max_w=265.0)
+        self._insert_text(page, 275, 272, f"Type : {typ}", size=12.5, max_w=265.0)
 
         # 5. Problem / Detail of work (Thai word-boundary wrapped)
         desc = _clean(data.get("Description") or data.get("ProblemDetail") or data.get("problem_detail") or data.get("detail_of_work"))

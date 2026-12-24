@@ -2049,9 +2049,9 @@ function renderPackageTabs() {
     container.innerHTML = `
       <div class="flex flex-wrap items-center gap-2 py-1 text-xs">
         <span class="text-slate-400 italic">ยังไม่มีใบงานในชุด ${activePs.label}</span>
-        <button type="button" onclick="openAddFormModal()" class="px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold transition flex items-center space-x-1.5 shadow-md cursor-pointer">
-          <i data-lucide="plus-circle" class="w-4 h-4"></i>
-          <span>+ เลือกใบงานให้ ${activePs.label}</span>
+        <button type="button" onclick="openAddFormModal()" class="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold transition flex items-center space-x-1.5 shadow-md cursor-pointer">
+          <i data-lucide="plus-circle" class="w-4 h-4 shrink-0"></i>
+          <span>เพิ่มใบงาน</span>
         </button>
       </div>
     `;
@@ -2098,9 +2098,9 @@ function renderPackageTabs() {
   }).join("");
 
   container.innerHTML = html + `
-    <button type="button" onclick="openAddFormModal()" title="เพิ่มใบงานในชุดนี้" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-emerald-400 hover:text-white transition flex items-center space-x-1 text-xs cursor-pointer shrink-0">
-      <i data-lucide="plus" class="w-4 h-4"></i>
-      <span class="hidden sm:inline">เพิ่มใบงาน</span>
+    <button type="button" onclick="openAddFormModal()" title="เพิ่มใบงานในชุด ${activePs.label}" class="px-3 py-1.5 sm:py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold shadow-md transition flex items-center space-x-1.5 text-xs cursor-pointer shrink-0 whitespace-nowrap">
+      <i data-lucide="plus-circle" class="w-4 h-4 shrink-0"></i>
+      <span>เพิ่มใบงาน</span>
     </button>
     <button type="button" onclick="clearAllFormsInPackage()" title="ลบใบงานทั้งหมดในชุดรายงานนี้" class="p-2 rounded-xl bg-slate-800/80 hover:bg-rose-900/60 border border-slate-700/80 hover:border-rose-600 text-slate-400 hover:text-rose-200 transition flex items-center space-x-1 text-xs cursor-pointer ml-1 shrink-0">
       <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>

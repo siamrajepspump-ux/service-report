@@ -5661,93 +5661,174 @@ function updatePart(idx, key, val) {
 
 // =============================================================================
 
+let _heroSearchReqSeq = 0;
+
+function escapeHtmlSearch(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function highlightSearchMatch(text, rawQuery) {
+  const safe = escapeHtmlSearch(text || "");
+  const tokens = String(rawQuery || "").trim().split(/\s+/).filter(tok => tok.length >= 2);
+  if (!safe || tokens.length === 0) return safe;
+  try {
+    const escapedToks = tokens.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    const re = new RegExp(`(${escapedToks.join("|")})`, "gi");
+    return safe.replace(re, '<mark class="bg-yellow-200 text-slate-900 px-0.5 rounded-xs font-bold">$1</mark>');
+  } catch (_) {
+    return safe;
+  }
+}
+
+function clearHeroSearch() {
+  const heroInput = document.getElementById("heroRequestInput");
+  const heroSuggestions = document.getElementById("heroSuggestions");
+  const clearBtn = document.getElementById("btnClearHeroSearch");
+  if (heroInput) {
+    heroInput.value = "";
+    heroInput.focus();
+  }
+  if (heroSuggestions) heroSuggestions.classList.add("hidden");
+  if (clearBtn) clearBtn.classList.add("hidden");
+}
+
+function closeHeroSuggestions() {
+  const heroSuggestions = document.getElementById("heroSuggestions");
+  if (heroSuggestions) heroSuggestions.classList.add("hidden");
+}
+
+async function runHeroSearchNow(q, opts = {}) {
+  const heroInput = document.getElementById("heroRequestInput");
+  const heroSuggestions = document.getElementById("heroSuggestions");
+  if (!heroSuggestions) return;
+
+  const query = String(q || "").trim();
+  if (query.length < 2) {
+    heroSuggestions.classList.add("hidden");
+    return;
+  }
+
+  const seq = ++_heroSearchReqSeq;
+  heroSuggestions.classList.remove("hidden");
+  if (!heroSuggestions.innerHTML || opts.showLoading) {
+    heroSuggestions.innerHTML = `<div class="p-4 text-xs text-slate-500 text-center">กำลังค้นหา "${escapeHtmlSearch(query)}"...</div>`;
+  }
+
+  try {
+    const res = await fetch(`/api/tickets?q=${encodeURIComponent(query)}&limit=30`, { cache: "no-store" });
+    if (seq !== _heroSearchReqSeq) return; // Ignore stale response
+    const data = await res.json();
+    const items = Array.isArray(data.items) ? data.items : [];
+    const total = Number(data.total || items.length);
+
+    if (opts.autoOpenIfSingle && items.length === 1) {
+      const onlyReq = items[0].RequestNo || items[0].TicketNo;
+      if (onlyReq) {
+        selectTicket(onlyReq);
+        return;
+      }
+    }
+
+    if (opts.blurInput && heroInput) {
+      heroInput.blur();
+    }
+
+    if (items.length > 0) {
+      const countText = total > items.length
+        ? `พบทั้งหมด ${total} รายการ (แสดง ${items.length} ล่าสุด — พิมพ์คำเพิ่มเพื่อกรองให้แคบลง)`
+        : `พบ ${items.length} รายการ — แตะเพื่อเลือกใบงาน`;
+
+      const headerHtml = `
+        <div class="sticky top-0 z-10 bg-slate-100/95 backdrop-blur-xs border-b border-slate-200 px-3 py-2 flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-600">
+          <span>${countText}</span>
+          <button type="button" onclick="closeHeroSuggestions()" class="px-2 py-0.5 rounded bg-white border border-slate-300 text-slate-600 hover:bg-red-50 hover:text-red-700 cursor-pointer shrink-0">✕ ปิด</button>
+        </div>
+      `;
+
+      const rowsHtml = items.map(t => {
+        const reqNo = t.RequestNo || t.TicketNo || "";
+        const vtiger = t.VtigerTicket && t.VtigerTicket !== reqNo ? `(${t.VtigerTicket})` : "";
+        const detailStr = String(t.ProblemDetail || t.Description || t.Detail || "").trim();
+        const groupStr = t.sales_group || t.Group || "";
+        const siteStr = String(t.Site || "").trim();
+        const modelStr = String(t.Model || "").trim();
+        const metaParts = [];
+        if (modelStr && modelStr !== "-") metaParts.push(`รุ่น: ${modelStr}`);
+        if (siteStr && siteStr !== "-") metaParts.push(siteStr);
+        const metaLine = metaParts.join(" • ");
+
+        return `
+        <div onclick="selectTicket('${escapeHtmlSearch(reqNo)}')" class="p-3 sm:p-3.5 hover:bg-red-50/80 active:bg-red-100/80 cursor-pointer transition border-b border-slate-100 last:border-b-0 flex items-start justify-between gap-2.5">
+          <div class="min-w-0 flex-1 space-y-1">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="font-extrabold text-red-700 font-mono text-sm">${highlightSearchMatch(reqNo, query)}</span>
+              ${vtiger ? `<span class="text-[11px] text-slate-400 font-mono">${escapeHtmlSearch(vtiger)}</span>` : ""}
+              ${groupStr ? `<span class="text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200 px-1.5 py-0.5 rounded">${escapeHtmlSearch(groupStr)}</span>` : ""}
+              ${t.Product ? `<span class="text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded">${escapeHtmlSearch(t.Product)}</span>` : ""}
+            </div>
+            <div class="text-xs sm:text-[13px] font-bold text-slate-900 leading-snug break-words">${highlightSearchMatch(t.Customer || "-", query)}</div>
+            ${detailStr ? `<div class="text-[11px] sm:text-xs font-semibold text-indigo-700 bg-indigo-50/70 border border-indigo-100 rounded-md px-2 py-1 leading-snug break-words">${highlightSearchMatch(detailStr, query)}</div>` : ""}
+            ${metaLine ? `<div class="text-[11px] text-slate-500 truncate">${highlightSearchMatch(metaLine, query)}</div>` : ""}
+          </div>
+          <div class="text-right text-[11px] text-slate-400 shrink-0 pt-0.5 space-y-1">
+            <span class="inline-block px-2 py-0.5 rounded text-[10px] font-semibold ${t.Status === 'Closed' ? 'bg-slate-100 text-slate-600' : 'bg-emerald-100 text-emerald-700'}">${escapeHtmlSearch(t.Status || 'Open')}</span>
+            <div class="font-mono text-[10px] text-slate-500">${escapeHtmlSearch(t.AppointmentDate || t.CreatedDate || '')}</div>
+          </div>
+        </div>`;
+      }).join("");
+
+      heroSuggestions.innerHTML = headerHtml + `<div>${rowsHtml}</div>`;
+      heroSuggestions.classList.remove("hidden");
+    } else {
+      heroSuggestions.innerHTML = `
+        <div class="p-4 text-xs text-slate-500 text-center space-y-1">
+          <div class="font-bold text-slate-700">ไม่พบใบงานที่ตรงกับ "${escapeHtmlSearch(query)}"</div>
+          <div class="text-[11px] text-slate-400">ลองพิมพ์เฉพาะบางส่วนของชื่อบริษัท เลข Request No. หรือเลข Job ครับ</div>
+        </div>`;
+      heroSuggestions.classList.remove("hidden");
+    }
+  } catch (e) {
+    console.error(e);
+  }
+}
+
 function setupHeroSearch() {
 
   const heroInput = document.getElementById("heroRequestInput");
 
   const heroSuggestions = document.getElementById("heroSuggestions");
 
+  const clearBtn = document.getElementById("btnClearHeroSearch");
+
   if (!heroInput || !heroSuggestions) return;
-
-
 
   let timer = null;
 
   heroInput.addEventListener("input", () => {
-
     clearTimeout(timer);
-
     const q = heroInput.value.trim();
-
-    if (q.length < 2) {
-
-      heroSuggestions.classList.add("hidden");
-
-      return;
-
+    if (clearBtn) {
+      if (q.length > 0) clearBtn.classList.remove("hidden");
+      else clearBtn.classList.add("hidden");
     }
-
-    timer = setTimeout(async () => {
-
-      try {
-
-        const res = await fetch(`/api/tickets?q=${encodeURIComponent(q)}&limit=8`);
-
-        const data = await res.json();
-
-        if (data.items && data.items.length > 0) {
-
-          heroSuggestions.innerHTML = data.items.map(t => {
-            const reqNo = t.RequestNo || t.TicketNo || "";
-            const vtiger = t.VtigerTicket && t.VtigerTicket !== reqNo ? `(${t.VtigerTicket})` : "";
-            return `
-            <div onclick="selectTicket('${reqNo}')" class="p-3 hover:bg-red-50 cursor-pointer transition flex items-center justify-between">
-              <div>
-                <div class="flex items-center space-x-2">
-                  <span class="font-bold text-red-700 font-mono text-sm">${reqNo}</span>
-                  ${vtiger ? `<span class="text-xs text-slate-400 font-mono">${vtiger}</span>` : ""}
-                  <span class="text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded">${t.Product || ""}</span>
-                </div>
-                <div class="text-xs font-semibold text-slate-800 mt-0.5">${t.Customer || "-"}</div>
-                <div class="text-[11px] text-slate-500">${t.Model || "-"} ${t.Site ? '| ' + t.Site : ''}</div>
-              </div>
-              <div class="text-right text-[11px] text-slate-400 shrink-0 ml-3">
-                <span class="px-2 py-0.5 rounded text-[10px] font-medium ${t.Status === 'Closed' ? 'bg-slate-100 text-slate-600' : 'bg-green-100 text-green-700'}">${t.Status || 'Open'}</span>
-                <div class="mt-0.5">${t.AppointmentDate || ''}</div>
-              </div>
-            </div>`;
-          }).join("");
-
-          heroSuggestions.classList.remove("hidden");
-
-        } else {
-
-          heroSuggestions.innerHTML = `<div class="p-3 text-xs text-slate-400 text-center">ไม่พบเลขงานที่ค้นหา</div>`;
-
-          heroSuggestions.classList.remove("hidden");
-
-        }
-
-      } catch (e) {
-
-        console.error(e);
-
-      }
-
-    }, 200);
-
+    if (q.length < 2) {
+      heroSuggestions.classList.add("hidden");
+      return;
+    }
+    timer = setTimeout(() => {
+      runHeroSearchNow(q);
+    }, 180);
   });
 
-
-
-  document.addEventListener("click", (e) => {
-
-    if (!heroInput.contains(e.target) && !heroSuggestions.contains(e.target)) {
-
-      heroSuggestions.classList.add("hidden");
-
+  heroInput.addEventListener("focus", () => {
+    const q = heroInput.value.trim();
+    if (q.length >= 2 && heroSuggestions.classList.contains("hidden")) {
+      runHeroSearchNow(q);
     }
-
   });
 
 }
@@ -5829,7 +5910,7 @@ async function loadRecentJobsPills() {
 
 
 
-function submitHeroSearch() {
+async function submitHeroSearch() {
 
   const input = document.getElementById("heroRequestInput");
 
@@ -5847,8 +5928,14 @@ function submitHeroSearch() {
 
   }
 
-  lookupRequestNo(val);
+  // If user typed a pure Request/Ticket number (e.g. 260830 or TT1234), open directly!
+  if (/^(TT)?\d{4,}$/i.test(val)) {
+    lookupRequestNo(val);
+    return;
+  }
 
+  // Otherwise (company name / job keyword), show the full scrollable list so user can pick the right job cleanly (and close mobile keyboard)
+  await runHeroSearchNow(val, { autoOpenIfSingle: true, blurInput: true, showLoading: true });
 }
 
 

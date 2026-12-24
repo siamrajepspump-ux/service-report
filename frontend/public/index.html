@@ -116,7 +116,7 @@
 
     <!-- ================= ท่อนแรก: ระบุเลขที่รีเควส (STEP 1: SELECT REQUEST NO.) ================= -->
 
-    <div id="step1RequestHero" class="bg-gradient-to-br from-slate-900 via-red-950 to-red-900 text-white rounded-2xl shadow-xl border border-red-800/40 p-3.5 sm:p-8 mb-4 sm:mb-6 transition-all duration-300 w-full max-w-full overflow-hidden">
+    <div id="step1RequestHero" class="bg-gradient-to-br from-slate-900 via-red-950 to-red-900 text-white rounded-2xl shadow-xl border border-red-800/40 p-3.5 sm:p-8 mb-4 sm:mb-6 transition-all duration-300 w-full max-w-full overflow-visible relative z-20">
 
       <div class="max-w-2xl mx-auto text-center space-y-3 sm:space-y-4">
 
@@ -134,7 +134,7 @@
 
         <p class="text-xs sm:text-sm text-slate-300 max-w-lg mx-auto leading-relaxed">
 
-          พิมพ์เลขรีเควส เช่น <button type="button" onclick="quickSelectRequest('260710')" class="font-mono bg-white/20 hover:bg-white/30 px-2 py-0.5 rounded text-yellow-300 font-bold transition">260710</button> หรือ <button type="button" onclick="quickSelectRequest('260645')" class="font-mono bg-white/20 hover:bg-white/30 px-2 py-0.5 rounded text-yellow-300 font-bold transition">260645</button> ระบบจะดึงข้อมูลลูกค้าและอุปกรณ์จาก Google Drive มากรอกให้ทันที
+          พิมพ์เลขรีเควส ชื่อลูกค้า หรือเลข Job เช่น <button type="button" onclick="quickSelectRequest('260710')" class="font-mono bg-white/20 hover:bg-white/30 px-2 py-0.5 rounded text-yellow-300 font-bold transition">260710</button> หรือพิมพ์ 2 คำร่วมกัน เช่น <span class="bg-white/15 px-1.5 py-0.5 rounded text-yellow-200 font-semibold">บริด 179</span> เพื่อกรองให้แคบลง
 
         </p>
 
@@ -142,7 +142,7 @@
 
         <!-- Big Search Form -->
 
-        <div class="relative max-w-xl mx-auto mt-2">
+        <div class="relative max-w-2xl mx-auto mt-2">
 
           <form id="heroRequestForm" onsubmit="event.preventDefault(); submitHeroSearch();" class="flex flex-col sm:flex-row items-stretch sm:items-center bg-white rounded-xl shadow-2xl p-1.5 text-slate-800 focus-within:ring-4 focus-within:ring-red-400/50 gap-1 sm:gap-0">
 
@@ -150,11 +150,15 @@
 
               <i data-lucide="search" class="w-5 h-5 text-slate-400 ml-1.5 sm:ml-2 mr-2 shrink-0"></i>
 
-              <input type="text" id="heroRequestInput" placeholder="พิมพ์เลข Request No. เช่น 260710 หรือชื่อลูกค้า..." 
+              <input type="text" id="heroRequestInput" placeholder="พิมพ์เลข Request, ชื่อลูกค้า หรือเลข Job (เช่น บริด 179)..." 
 
                      autocomplete="off"
 
                      class="w-full py-2 px-1 text-sm sm:text-base font-semibold focus:outline-none placeholder-slate-400 text-slate-900">
+
+              <button type="button" id="btnClearHeroSearch" onclick="clearHeroSearch()" class="hidden p-1.5 text-slate-400 hover:text-red-600 rounded-full hover:bg-slate-100 transition cursor-pointer shrink-0" title="ล้างคำค้นหา">
+                <i data-lucide="x" class="w-4 h-4"></i>
+              </button>
 
             </div>
 
@@ -170,9 +174,9 @@
 
 
 
-          <!-- Real-time dropdown suggestions -->
+          <!-- In-flow spacious scrollable search results (never clipped on PC or Mobile!) -->
 
-          <div id="heroSuggestions" class="hidden absolute left-0 right-0 mt-2 bg-white text-slate-800 rounded-xl shadow-2xl border border-slate-200 max-h-72 overflow-y-auto z-50 text-left text-sm divide-y divide-slate-100"></div>
+          <div id="heroSuggestions" class="hidden mt-2.5 bg-white text-slate-800 rounded-xl shadow-2xl border border-slate-200 max-h-[60vh] sm:max-h-[420px] overflow-y-auto overscroll-contain text-left text-sm"></div>
 
         </div>
 
@@ -4779,7 +4783,7 @@
 
 
 
-  <script src="/app.js?v=20261223_v78_fm33_dates_and_job_isolation"></script>
+  <script src="/app.js?v=20261224_v79_hero_search_ux"></script>
   <script src="/v2/v2-enhance.js?v=20261223_prod1"></script>
 
 

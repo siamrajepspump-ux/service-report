@@ -556,37 +556,67 @@ def list_tickets(
 
     if q:
         query = q.lower().strip()
-        results = [
-            t for t in results
-            if query in str(t.get("RequestNo", "")).lower()
-            or query in str(t.get("TicketNo", "")).lower()
-            or query in str(t.get("TicketKey", "")).lower()
-            or query in str(t.get("VtigerTicket", "")).lower()
-            or query in str(t.get("Customer", "")).lower()
-            or query in str(t.get("Site", "")).lower()
-            or query in str(t.get("Model", "")).lower()
-            or query in str(t.get("SerialNo", "")).lower()
-            or query in str(t.get("ServiceBy", "")).lower()
-            or query in str(t.get("SalesOrder", "")).lower()
-        ]
-        # Prioritize Request Number match #1!
+        # Support multi-word AND search (e.g. "บริด 179" or "บริด ถอด") and '/' <-> '-' Job No. normalization
+        tokens = [tok for tok in query.split() if tok]
+
+        def _ticket_haystack(t: Dict[str, Any]) -> str:
+            parts = [
+                str(t.get("RequestNo", "")),
+                str(t.get("TicketNo", "")),
+                str(t.get("TicketKey", "")),
+                str(t.get("VtigerTicket", "")),
+                str(t.get("Customer", "")),
+                str(t.get("Organization Name", "")),
+                str(t.get("Site", "")),
+                str(t.get("ProblemDetail", "")),
+                str(t.get("Description", "")),
+                str(t.get("Detail", "")),
+                str(t.get("Model", "")),
+                str(t.get("SerialNo", "")),
+                str(t.get("ServiceBy", "")),
+                str(t.get("SalesOrder", "")),
+                str(t.get("Group", "")),
+            ]
+            joined = " ".join(parts).lower()
+            return joined
+
+        def _matches_all_tokens(t: Dict[str, Any]) -> bool:
+            hay = _ticket_haystack(t)
+            hay_norm = hay.replace("/", "-")
+            for tok in tokens:
+                tok_norm = tok.replace("/", "-")
+                if tok not in hay and tok_norm not in hay_norm:
+                    return False
+            return True
+
+        results = [t for t in results if _matches_all_tokens(t)]
+
+        # Prioritize Request Number match #1, then Customer match, then Detail/Job match — newest Request No. first within same tier!
+        def _req_num_desc(t: Dict[str, Any]) -> int:
+            r_str = str(t.get("RequestNo") or t.get("TicketNo") or "").strip()
+            digits = "".join(ch for ch in r_str if ch.isdigit())
+            return -int(digits) if digits else 0
+
         def sort_rank(t):
             req = str(t.get("RequestNo", "")).lower()
             cust = str(t.get("Customer", "")).lower()
             vt = str(t.get("VtigerTicket", "")).lower()
+            num_desc = _req_num_desc(t)
             if req == query:
-                return (0, -len(req))
+                return (0, num_desc)
             if req.startswith(query):
-                return (1, -len(req))
+                return (1, num_desc)
             if query in req:
-                return (2, -len(req))
+                return (2, num_desc)
             if cust == query:
-                return (3, 0)
-            if cust.startswith(query):
-                return (4, 0)
+                return (3, num_desc)
+            if cust.startswith(query) or (tokens and cust.startswith(tokens[0])):
+                return (4, num_desc)
+            if query in cust or (tokens and tokens[0] in cust):
+                return (5, num_desc)
             if vt == query:
-                return (5, 0)
-            return (6, 0)
+                return (6, num_desc)
+            return (7, num_desc)
 
         results.sort(key=sort_rank)
 

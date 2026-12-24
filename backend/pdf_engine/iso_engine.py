@@ -2342,9 +2342,9 @@ class IsoPdfEngine:
             src_ratio = w / float(h)
             dst_ratio = dst_w / float(dst_h)
 
-            # 1. If already very close to frame ratio (e.g. 4:3 landscape), fit cleanly at full frame with no blur needed
-            if 0.94 <= (src_ratio / dst_ratio) <= 1.06:
-                fitted = ImageOps.fit(im, (dst_w, dst_h), method=Image.Resampling.LANCZOS, centering=(0.5, 0.5))
+            # 1. If virtually identical to frame ratio (within 1.5%), resize directly with zero visible crop
+            if 0.985 <= (src_ratio / dst_ratio) <= 1.015:
+                fitted = im.resize((dst_w, dst_h), Image.Resampling.LANCZOS)
                 out_buf = io.BytesIO()
                 fitted.save(out_buf, format="JPEG", quality=88, optimize=True)
                 return out_buf.getvalue()

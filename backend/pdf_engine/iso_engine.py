@@ -1258,14 +1258,19 @@ class IsoPdfEngine:
                     self._insert_centered_text(page, 514.95, row_y, rem, size=9.0, bold=True, color=color)
                 else:
                     # Check if we can merge UPPER+LOWER Remark box for medium 2-3 line text
-                    lower_has_rem = False
+                    # Supports remarks typed on EITHER UPPER (when LOWER is blank) OR LOWER (when UPPER is blank, e.g. merged mobile card!)
+                    can_use_merged_box = False
                     if is_std_anchor and pair_lower_idx is not None and pair_lower_idx < len(measurements):
                         lm = measurements[pair_lower_idx] or {}
                         lrem = str(lm.get("remark", "")).strip()
-                        if lrem and lrem != "-":
-                            lower_has_rem = True
+                        if not lrem or lrem == "-":
+                            can_use_merged_box = True
+                    elif (not is_std_anchor) and idx > 0 and idx - 1 < len(measurements):
+                        um = measurements[idx - 1] or {}
+                        urem = str(um.get("remark", "")).strip()
+                        if not urem or urem == "-":
+                            can_use_merged_box = True
 
-                    can_use_merged_box = is_std_anchor and (not lower_has_rem)
                     rem_wrap_med = _wrap_insp_px(rem, max_w=64.0, size=8.0, bold=False)
 
                     if can_use_merged_box and len(rem_wrap_med) <= 3:

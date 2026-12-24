@@ -5288,21 +5288,27 @@ function renderInspectionTable() {
 
     const rem = (existingRem !== undefined && existingRem !== "") ? existingRem : (row.remark || "");
 
-
+    const prevRow = idx > 0 ? rows[idx - 1] : null;
+    const nextRow = idx < rows.length - 1 ? rows[idx + 1] : null;
+    const posUp = String(row.pos || "").trim().toUpperCase();
+    const isPairTop = !!(nextRow && nextRow.part === row.part && posUp === "UPPER" && String(nextRow.pos || "").trim().toUpperCase() === "LOWER");
+    const isPairBottom = !!(prevRow && prevRow.part === row.part && posUp === "LOWER" && String(prevRow.pos || "").trim().toUpperCase() === "UPPER");
+    const pairCls = isPairTop ? " insp-pair-top" : (isPairBottom ? " insp-pair-bottom" : " insp-single-row");
+    const remEmptyCls = (!rem || rem === "-") ? " insp-rem-empty" : "";
 
     return `
 
-      <tr class="hover:bg-slate-50 text-center transition" id="insp_row_${idx}">
+      <tr class="hover:bg-slate-50 text-center transition${pairCls}" id="insp_row_${idx}">
 
         <td class="p-2.5 text-left font-semibold text-slate-800 in-part">${row.part}</td>
 
         <td class="p-2 text-slate-600 font-medium in-pos">${row.pos}</td>
 
-        <td class="p-2 text-amber-900 font-mono font-bold bg-amber-50/70 border-x text-xs whitespace-nowrap in-std-in" data-label="เกณฑ์เดิม (in)">${stdInText}</td>
+        <td class="p-2 text-amber-900 font-mono font-bold bg-amber-50/70 border-x text-xs whitespace-nowrap in-std-in" data-label="เกณฑ์ (in)">${stdInText}</td>
 
-        <td class="p-2 text-emerald-900 font-mono font-bold bg-emerald-50/70 border-x text-xs whitespace-nowrap in-std-mm" data-label="เกณฑ์ ISO (mm)">${stdMmText}</td>
+        <td class="p-2 text-emerald-900 font-mono font-bold bg-emerald-50/70 border-x text-xs whitespace-nowrap in-std-mm" data-label="ISO (mm)">${stdMmText}</td>
 
-        <td class="p-1 bg-blue-50/30 in-in-a" data-label="Incoming A">
+        <td class="p-1 bg-blue-50/30 in-in-a" data-label="In A">
 
           <input type="text" id="insp_in_a_${idx}" value="${inA}" placeholder="-" 
 
@@ -5314,7 +5320,7 @@ function renderInspectionTable() {
 
         </td>
 
-        <td class="p-1 bg-blue-50/30 in-in-b" data-label="Incoming B">
+        <td class="p-1 bg-blue-50/30 in-in-b" data-label="In B">
 
           <input type="text" id="insp_in_b_${idx}" value="${inB}" placeholder="-" 
 
@@ -5326,7 +5332,7 @@ function renderInspectionTable() {
 
         </td>
 
-        <td class="p-1 bg-green-50/30 in-fi-a" data-label="Final A">
+        <td class="p-1 bg-green-50/30 in-fi-a" data-label="Fin A">
 
           <input type="text" id="insp_fi_a_${idx}" value="${fiA}" placeholder="-" 
 
@@ -5336,7 +5342,7 @@ function renderInspectionTable() {
 
         </td>
 
-        <td class="p-1 bg-green-50/30 in-fi-b" data-label="Final B">
+        <td class="p-1 bg-green-50/30 in-fi-b" data-label="Fin B">
 
           <input type="text" id="insp_fi_b_${idx}" value="${fiB}" placeholder="-" 
 
@@ -5346,7 +5352,7 @@ function renderInspectionTable() {
 
         </td>
 
-        <td class="p-1 in-rem" data-label="หมายเหตุ (Remark)">
+        <td class="p-1 in-rem${remEmptyCls}" data-label="หมายเหตุ (Remark)">
 
           <input type="text" id="insp_rem_${idx}" value="${rem}" placeholder="-" class="w-40 p-1 text-center border rounded text-xs focus:ring-2 focus:ring-red-500 bg-white shadow-sm">
 

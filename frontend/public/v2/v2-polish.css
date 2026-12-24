@@ -342,11 +342,11 @@ body.v2-organized #tab-dashboard .rounded-2xl {
     font-size: 13px !important;
   }
 
-  /* ---- FM-EPS-31 (Inspection Report) Mobile Card ---- */
+  /* ---- FM-EPS-31 (Inspection Report) Compact Merged UPPER+LOWER Mobile Card ---- */
   table.insp-mobile-table tbody tr {
     display: grid !important;
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 0.45rem !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 0.35rem !important;
     width: 100% !important;
     min-width: 0 !important;
     max-width: 100% !important;
@@ -354,10 +354,26 @@ body.v2-organized #tab-dashboard .rounded-2xl {
     background: #ffffff !important;
     border: 1px solid #cbd5e1 !important;
     border-radius: 0.85rem !important;
-    padding: 0.7rem !important;
+    padding: 0.65rem !important;
     margin-bottom: 0.65rem !important;
     box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05) !important;
     text-align: left !important;
+  }
+
+  /* Seamlessly fuse UPPER + LOWER into ONE single compact card per part */
+  table.insp-mobile-table tbody tr.insp-pair-top {
+    border-radius: 0.85rem 0.85rem 0 0 !important;
+    border-bottom: 1px dashed #cbd5e1 !important;
+    margin-bottom: 0 !important;
+    padding-bottom: 0.55rem !important;
+    box-shadow: none !important;
+  }
+  table.insp-mobile-table tbody tr.insp-pair-bottom {
+    border-radius: 0 0 0.85rem 0.85rem !important;
+    border-top: none !important;
+    margin-top: 0 !important;
+    padding-top: 0.5rem !important;
+    margin-bottom: 0.65rem !important;
   }
 
   table.insp-mobile-table tbody td {
@@ -366,56 +382,99 @@ body.v2-organized #tab-dashboard .rounded-2xl {
     max-width: 100% !important;
     width: auto !important;
     box-sizing: border-box !important;
-    border-radius: 0.55rem;
+    border-radius: 0.5rem;
     text-align: left !important;
   }
 
   table.insp-mobile-table tbody td[data-label]::before {
     content: attr(data-label);
     display: block;
-    font-size: 10px;
+    font-size: 9.5px;
     font-weight: 700;
     color: #475569;
-    margin-bottom: 0.2rem;
-    line-height: 1.2;
+    margin-bottom: 0.18rem;
+    line-height: 1.15;
+    text-align: center;
   }
 
+  /* Row 1: Part Name (full width) */
   table.insp-mobile-table tbody td.in-part {
-    grid-column: 1 / 2;
-    padding: 0 0 0.35rem 0 !important;
+    grid-column: 1 / -1;
+    grid-row: 1;
+    padding: 0 0 0.3rem 0 !important;
     border-bottom: 1px solid #f1f5f9 !important;
     border-radius: 0;
     font-size: 13px !important;
-    font-weight: 700;
+    font-weight: 800;
     color: #0f172a;
     display: flex !important;
     align-items: center;
   }
 
+  /* Row 2: Standard Spec (2 halves side by side) */
+  table.insp-mobile-table tbody td.in-std-in {
+    grid-column: 1 / 3;
+    grid-row: 2;
+    padding: 0.3rem 0.45rem !important;
+    border: 1px solid #fde68a !important;
+    font-size: 11px !important;
+    white-space: normal !important;
+    text-align: center !important;
+  }
+  table.insp-mobile-table tbody td.in-std-mm {
+    grid-column: 3 / 5;
+    grid-row: 2;
+    padding: 0.3rem 0.45rem !important;
+    border: 1px solid #a7f3d0 !important;
+    font-size: 11px !important;
+    white-space: normal !important;
+    text-align: center !important;
+  }
+
+  /* Row 3: Position sub-header (UPPER / LOWER) */
   table.insp-mobile-table tbody td.in-pos {
-    grid-column: 2 / 3;
-    padding: 0 0 0.35rem 0 !important;
-    border-bottom: 1px solid #f1f5f9 !important;
+    grid-column: 1 / -1;
+    grid-row: 3;
+    padding: 0.1rem 0 0 0 !important;
+    border: none !important;
     border-radius: 0;
     display: flex !important;
     align-items: center;
-    justify-content: flex-end;
-    font-size: 11px !important;
-    font-weight: 700;
-    color: #475569;
+    font-size: 10.5px !important;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    color: #334155;
+  }
+  table.insp-mobile-table tbody td.in-pos::before {
+    content: "▸ ";
+    color: #dc2626;
+    margin-right: 3px;
+  }
+  /* For single rows without UPPER/LOWER (pos = "-"), hide the redundant "-" label */
+  table.insp-mobile-table tbody tr.insp-single-row td.in-pos {
+    display: none !important;
   }
 
-  table.insp-mobile-table tbody td.in-std-in,
-  table.insp-mobile-table tbody td.in-std-mm {
-    padding: 0.35rem 0.5rem !important;
-    border: 1px solid #e2e8f0 !important;
-    font-size: 11.5px !important;
-    white-space: normal !important;
+  /* Hide duplicated Part Name & Standard Specs on LOWER half of merged card */
+  table.insp-mobile-table tbody tr.insp-pair-bottom td.in-part,
+  table.insp-mobile-table tbody tr.insp-pair-bottom td.in-std-in,
+  table.insp-mobile-table tbody tr.insp-pair-bottom td.in-std-mm {
+    display: none !important;
   }
+  table.insp-mobile-table tbody tr.insp-pair-bottom td.in-pos {
+    grid-row: 1;
+    padding-top: 0 !important;
+  }
+
+  /* Row 4: Compact 4-column measurement strip (In A | In B | Fin A | Fin B) */
+  table.insp-mobile-table tbody td.in-in-a { grid-column: 1 / 2; }
+  table.insp-mobile-table tbody td.in-in-b { grid-column: 2 / 3; }
+  table.insp-mobile-table tbody td.in-fi-a { grid-column: 3 / 4; }
+  table.insp-mobile-table tbody td.in-fi-b { grid-column: 4 / 5; }
 
   table.insp-mobile-table tbody td.in-in-a,
   table.insp-mobile-table tbody td.in-in-b {
-    padding: 0.4rem 0.45rem !important;
+    padding: 0.3rem 0.25rem !important;
     border: 1px solid #bfdbfe !important;
     background: #eff6ff !important;
   }
@@ -426,7 +485,7 @@ body.v2-organized #tab-dashboard .rounded-2xl {
 
   table.insp-mobile-table tbody td.in-fi-a,
   table.insp-mobile-table tbody td.in-fi-b {
-    padding: 0.4rem 0.45rem !important;
+    padding: 0.3rem 0.25rem !important;
     border: 1px solid #bbf7d0 !important;
     background: #f0fdf4 !important;
   }
@@ -435,9 +494,17 @@ body.v2-organized #tab-dashboard .rounded-2xl {
     color: #15803d !important;
   }
 
+  /* Hide empty Remark box on UPPER half so merged card shows ONE clean Remark box at bottom */
+  table.insp-mobile-table tbody tr.insp-pair-top td.in-rem.insp-rem-empty {
+    display: none !important;
+  }
+
   table.insp-mobile-table tbody td.in-rem {
     grid-column: 1 / -1;
-    padding: 0 !important;
+    padding: 0.15rem 0 0 0 !important;
+  }
+  table.insp-mobile-table tbody td.in-rem::before {
+    text-align: left !important;
   }
 
   table.insp-mobile-table tbody td input {
@@ -445,8 +512,13 @@ body.v2-organized #tab-dashboard .rounded-2xl {
     min-width: 0 !important;
     max-width: 100% !important;
     box-sizing: border-box !important;
-    min-height: 36px;
-    padding: 0.4rem 0.5rem !important;
-    font-size: 13.5px !important;
+    min-height: 34px;
+    padding: 0.3rem 0.2rem !important;
+    font-size: 13px !important;
+    text-align: center !important;
+  }
+  table.insp-mobile-table tbody td.in-rem input {
+    text-align: left !important;
+    padding: 0.35rem 0.5rem !important;
   }
 }

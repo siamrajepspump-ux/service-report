@@ -5602,6 +5602,7 @@ function renderPartsTable() {
 
 
 
+  if (typeof updateBomSelectedCountBadge === "function") updateBomSelectedCountBadge();
   initIcons();
 
 }
@@ -9215,13 +9216,60 @@ function filterBomPartsList(filterText) {
 
 
 
+function getPumpSetPartsSummary() {
+  const activeInst = state.packageInstances.find(i => i.id === state.activeInstanceId);
+  const psId = activeInst?.pumpSetId || state.activePumpSetId || null;
+  const sheets = (state.packageInstances || []).filter(
+    i => i && i.code === "FM-EPS-25" && (!psId || i.pumpSetId === psId)
+  );
+  const entries = [];
+  sheets.forEach((sh, sIdx) => {
+    const list = (sh.id === state.activeInstanceId)
+      ? (state.parts || [])
+      : (Array.isArray(sh.data?.parts) ? sh.data.parts : []);
+    list.forEach((p, pIdx) => {
+      entries.push({ sheetNo: sIdx + 1, inst: sh, partIdx: pIdx, part: p });
+    });
+  });
+
+  const findMatch = (canonicalPartNo, fullDesc, altDesc) => {
+    const cpn = String(canonicalPartNo || "").trim();
+    const fd = String(fullDesc || "").trim();
+    const ad = String(altDesc || "").trim();
+    return entries.find(e => {
+      const p = e.part || {};
+      const ppn = String(p.part_no || "").trim();
+      if (cpn && ppn && ppn === cpn) return true;
+      const pd = String(p.description || "").trim();
+      if (pd && ((fd && pd === fd) || (ad && pd === ad))) return true;
+      return false;
+    }) || null;
+  };
+
+  return {
+    totalCount: entries.length,
+    sheetsCount: Math.max(1, sheets.length),
+    findMatch
+  };
+}
+
+function updateBomSelectedCountBadge() {
+  const cntEl = document.getElementById("v2BomSelectedCount");
+  if (!cntEl) return;
+  const summary = getPumpSetPartsSummary();
+  cntEl.innerText = summary.sheetsCount > 1
+    ? `${summary.totalCount} (${summary.sheetsCount} ใบ)`
+    : String(summary.totalCount);
+}
+
 function renderBomPartsTable(filterText = "") {
 
   const tbody = document.getElementById("bomPartsTbody");
 
   if (!tbody) return;
 
-
+  const partsSummary = getPumpSetPartsSummary();
+  updateBomSelectedCountBadge();
 
   const q = (filterText || "").trim().toLowerCase();
 
@@ -9282,7 +9330,8 @@ function renderBomPartsTable(filterText = "") {
 
     const itemNo = item.item || item.item_no || "-";
 
-    const partNo = item.part_no || "-";
+    const rawPartNo = item.part_no || "-";
+    const canonicalPartNo = (rawPartNo && rawPartNo !== "-") ? rawPartNo : (itemNo && itemNo !== "-" ? `ITEM-${itemNo}` : "");
 
     const desc = item.desc || item.description || "-";
 
@@ -9291,27 +9340,23 @@ function renderBomPartsTable(filterText = "") {
     const qty = item.qty || 1;
 
     const fullDesc = (desc && desc !== "-") ? desc : mat;
+    const altDesc = mat ? `${desc} (${mat})` : desc;
 
-    const isAdded = state.parts.some(p => {
-
-      if (partNo && partNo !== "-" && p.part_no) {
-
-        return p.part_no.trim() === partNo.trim();
-
-      }
-
-      const pd = (p.description || "").trim();
-      return pd && (pd === fullDesc.trim() || pd === (mat ? `${desc} (${mat})` : desc).trim());
-
-    });
+    const matched = partsSummary.findMatch(canonicalPartNo, fullDesc, altDesc);
+    const isAdded = !!matched;
+    const addedQty = matched ? (Number(matched.part?.qty) || 1) : 0;
+    const sheetTag = (matched && partsSummary.sheetsCount > 1) ? `ใบ#${matched.sheetNo}` : "เลือกแล้ว";
 
     return `
 
-      <tr class="hover:bg-red-50/30 transition border-b border-slate-100">
+      <tr class="${isAdded ? 'bg-emerald-50/75 hover:bg-emerald-100/70' : 'hover:bg-red-50/30'} transition border-b border-slate-100">
 
-        <td class="p-2 text-center font-mono font-bold text-slate-600 text-xs align-middle">${itemNo}</td>
+        <td class="p-2 text-center font-mono font-bold ${isAdded ? 'text-emerald-700' : 'text-slate-600'} text-xs align-middle">${itemNo}</td>
 
-        <td class="p-2 text-slate-800 font-medium text-xs break-words leading-snug align-middle">${desc}</td>
+        <td class="p-2 ${isAdded ? 'text-emerald-950 font-semibold' : 'text-slate-800 font-medium'} text-xs break-words leading-snug align-middle">
+          ${desc}
+          ${isAdded ? `<span class="inline-block ml-1 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-200 text-[10px] font-bold align-middle">✓ ${sheetTag}${addedQty > 1 ? ` ×${addedQty}` : ''}</span>` : ''}
+        </td>
 
         <td class="p-2 text-center font-mono text-xs align-middle">${qty}</td>
 
@@ -9319,11 +9364,11 @@ function renderBomPartsTable(filterText = "") {
 
           ${isAdded ? `
 
-            <button type="button" onclick="addPartFromBom(${realIndex})" class="px-2 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-300 rounded-lg font-semibold text-[11px] transition shadow-xs cursor-pointer inline-flex items-center justify-center space-x-0.5 whitespace-nowrap" title="กดเพื่อเพิ่มจำนวน">
+            <button type="button" onclick="addPartFromBom(${realIndex})" class="px-2 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-[11px] transition shadow-xs cursor-pointer inline-flex items-center justify-center space-x-0.5 whitespace-nowrap" title="เลือกไว้แล้ว (${sheetTag}) — กดอีกครั้งเพื่อเพิ่มจำนวน">
 
-              <span>✔ แล้ว</span>
+              <span>✓ ${sheetTag}</span>
 
-              <span class="text-[10px] text-emerald-600 font-bold">+</span>
+              <span class="text-[10px] text-emerald-100 font-bold">+1</span>
 
             </button>
 
@@ -9371,66 +9416,56 @@ function addPartFromBom(bomIndex) {
 
   // Keep part description clean (do NOT append giant multi-option material lists like Goulds alloy catalogs)
   const fullDesc = desc || mat;
+  const altDesc = mat ? `${desc} (${mat})` : desc;
 
+  // Check across ALL FM-EPS-25 sheets in this Pump Set so items already chosen on Sheet #1 are never duplicated onto Sheet #2!
+  const summary = getPumpSetPartsSummary();
+  const matched = summary.findMatch(partNo, fullDesc, altDesc);
 
-
-  // Check if item already exists in state.parts; if so, increase qty
-
-  const existingIdx = state.parts.findIndex(p => {
-
-    if (partNo && p.part_no && p.part_no === partNo) return true;
-
-    return p.description === fullDesc;
-
-  });
-
-
-
-  if (existingIdx >= 0) {
-
-    state.parts[existingIdx].qty = (Number(state.parts[existingIdx].qty) || 1) + 1;
-
-    showToast(`เพิ่มจำนวน "${desc}" เป็น ${state.parts[existingIdx].qty} ชิ้น`, "info");
-
-  } else {
-
-    const newBomPart = {
-      part_no: partNo,
-      size_model: "",
-      description: fullDesc,
-      qty: item.qty || 1,
-      cause: "",
-      nr_status: "",
-      price: (item.price && Number(item.price) > 0) ? item.price : "",
-      supplier: "-",
-      sent_date: "-",
-      finished_date: "-"
-    };
-
-    if (state.parts && state.parts.length >= MAX_PARTS_PER_SHEET) {
-      const bomModalCard = document.getElementById("bomPartsCatalogCard");
-      const wasBomOpen = bomModalCard && !bomModalCard.classList.contains("hidden");
-      createOverflowPartsSheet([newBomPart]);
-      if (wasBomOpen && bomModalCard) bomModalCard.classList.remove("hidden");
-      const searchInput = document.getElementById("bomSearchInput");
-      renderBomPartsTable(searchInput ? searchInput.value : "");
-      return;
+  if (matched) {
+    matched.part.qty = (Number(matched.part.qty) || 1) + 1;
+    const sheetNote = summary.sheetsCount > 1 ? ` (ใบ #${matched.sheetNo})` : "";
+    showToast(`เพิ่มจำนวน "${desc}"${sheetNote} เป็น ${matched.part.qty} ชิ้น`, "info");
+    if (matched.inst.id === state.activeInstanceId) {
+      renderPartsTable();
+    } else if (typeof scheduleAutoSaveDraft === "function") {
+      scheduleAutoSaveDraft();
     }
-
-    state.parts.push(newBomPart);
-
-    showToast(`เพิ่ม "${desc}" ลงในรายการเปลี่ยนชิ้นส่วนแล้ว`, "success");
-
+    const searchInput = document.getElementById("bomSearchInput");
+    renderBomPartsTable(searchInput ? searchInput.value : "");
+    return;
   }
 
+  const newBomPart = {
+    part_no: partNo,
+    size_model: "",
+    description: fullDesc,
+    qty: item.qty || 1,
+    cause: "",
+    nr_status: "",
+    price: (item.price && Number(item.price) > 0) ? item.price : "",
+    supplier: "-",
+    sent_date: "-",
+    finished_date: "-"
+  };
 
+  if (state.parts && state.parts.length >= MAX_PARTS_PER_SHEET) {
+    const bomModalCard = document.getElementById("bomPartsCatalogCard");
+    const wasBomOpen = bomModalCard && !bomModalCard.classList.contains("hidden");
+    createOverflowPartsSheet([newBomPart]);
+    if (wasBomOpen && bomModalCard) bomModalCard.classList.remove("hidden");
+    const searchInput = document.getElementById("bomSearchInput");
+    renderBomPartsTable(searchInput ? searchInput.value : "");
+    return;
+  }
+
+  state.parts.push(newBomPart);
+  showToast(`เพิ่ม "${desc}" ลงในรายการเปลี่ยนชิ้นส่วนแล้ว`, "success");
 
   renderPartsTable();
-
+  if (typeof saveCurrentActiveInstanceData === "function") saveCurrentActiveInstanceData();
   const searchInput = document.getElementById("bomSearchInput");
-
   renderBomPartsTable(searchInput ? searchInput.value : "");
-
 }
 
 

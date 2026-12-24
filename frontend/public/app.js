@@ -1245,6 +1245,17 @@ function onTechSelectAdd(inputId, selectedVal) {
   if (sel) sel.value = "";
 }
 
+function syncSignoffApprovalDate(srcDateId, approveDateId) {
+  const srcEl = document.getElementById(srcDateId);
+  const appEl = document.getElementById(approveDateId);
+  if (srcEl && appEl) {
+    appEl.value = srcEl.value || "";
+  }
+  if (typeof saveCurrentActiveInstanceData === "function") {
+    saveCurrentActiveInstanceData();
+  }
+}
+
 function addTechNameToField(inputId, nameToAdd) {
   const input = document.getElementById(inputId);
   if (!input) return;
@@ -1267,6 +1278,34 @@ function addTechNameToField(inputId, nameToAdd) {
   input.dispatchEvent(new Event("input", { bubbles: true }));
 
   renderTechBadges(inputId);
+
+  // Auto-fill matching date + approval date when picking Final technician/approver so user only picks name!
+  const todayIsoNow = new Date().toISOString().split("T")[0];
+  if (inputId === "parts_final_tech" || inputId === "parts_final_approve") {
+    const fd = document.getElementById("parts_final_date");
+    const fad = document.getElementById("parts_final_approve_date");
+    const useDate = fd?.value || todayIsoNow;
+    if (fd && !fd.value) fd.value = useDate;
+    if (fad && !fad.value) fad.value = useDate;
+  } else if (inputId === "insp_tech_final" || inputId === "insp_approve_final") {
+    const fd = document.getElementById("insp_final_date");
+    const fad = document.getElementById("insp_approve_final_date");
+    const useDate = fd?.value || todayIsoNow;
+    if (fd && !fd.value) fd.value = useDate;
+    if (fad && !fad.value) fad.value = useDate;
+  } else if (inputId === "parts_incoming_tech" || inputId === "parts_incoming_approve") {
+    const idEl = document.getElementById("parts_incoming_date");
+    const iadEl = document.getElementById("parts_incoming_approve_date");
+    const useDate = idEl?.value || todayIsoNow;
+    if (idEl && !idEl.value) idEl.value = useDate;
+    if (iadEl && !iadEl.value) iadEl.value = useDate;
+  } else if (inputId === "insp_tech_incoming" || inputId === "insp_approve_incoming") {
+    const idEl = document.getElementById("insp_incoming_date");
+    const iadEl = document.getElementById("insp_approve_incoming_date");
+    const useDate = idEl?.value || todayIsoNow;
+    if (idEl && !idEl.value) idEl.value = useDate;
+    if (iadEl && !iadEl.value) iadEl.value = useDate;
+  }
 
   if (inputId === "techSignerName") {
     updateTechBanner(newJoinedVal);
@@ -2260,6 +2299,7 @@ function addFormToPackage(code, customLabel = "") {
     initialData = {
       insp_sheet_date: typeof formatIsoToDmy === "function" ? formatIsoToDmy(dateVal) : dateVal,
       insp_incoming_date: dateVal,
+      insp_approve_incoming_date: dateVal,
       measuring_with: "Vernier Caliper"
     };
   } else if (code === "FM-EPS-25") {
@@ -2274,7 +2314,8 @@ function addFormToPackage(code, customLabel = "") {
       contact_person: contactVal,
       contact_no: telVal,
       parts_sheet_date: dateVal,
-      parts_incoming_date: dateVal
+      parts_incoming_date: dateVal,
+      parts_incoming_approve_date: dateVal
     };
   } else if (code === "PHOTO_REPORT") {
     const defaultTechRep = document.getElementById("techSignerName")?.value?.trim() || "";
@@ -3819,16 +3860,20 @@ function loadInstanceDataIntoDom(inst) {
 
       const defInspReq = state.currentTicket?.TicketNo || document.getElementById("sr_request_no")?.value || "";
       const todayInspIso = new Date().toISOString().split("T")[0];
+      const inspInDate = inst.data.insp_incoming_date || todayInspIso;
+      const inspFiDate = inst.data.insp_final_date || "";
       if (document.getElementById("insp_incoming_req_no")) document.getElementById("insp_incoming_req_no").value = inst.data.insp_incoming_req_no !== undefined ? inst.data.insp_incoming_req_no : defInspReq;
       if (document.getElementById("insp_final_req_no")) document.getElementById("insp_final_req_no").value = inst.data.insp_final_req_no || "";
-      if (document.getElementById("insp_incoming_date")) document.getElementById("insp_incoming_date").value = inst.data.insp_incoming_date || todayInspIso;
-      if (document.getElementById("insp_final_date")) document.getElementById("insp_final_date").value = inst.data.insp_final_date || "";
-      if (document.getElementById("insp_approve_incoming_date")) document.getElementById("insp_approve_incoming_date").value = inst.data.insp_approve_incoming_date || "";
-      if (document.getElementById("insp_approve_final_date")) document.getElementById("insp_approve_final_date").value = inst.data.insp_approve_final_date || "";
+      if (document.getElementById("insp_incoming_date")) document.getElementById("insp_incoming_date").value = inspInDate;
+      if (document.getElementById("insp_final_date")) document.getElementById("insp_final_date").value = inspFiDate;
+      if (document.getElementById("insp_approve_incoming_date")) document.getElementById("insp_approve_incoming_date").value = inst.data.insp_approve_incoming_date || inspInDate;
+      if (document.getElementById("insp_approve_final_date")) document.getElementById("insp_approve_final_date").value = inst.data.insp_approve_final_date || inspFiDate;
 
     } else {
       const defInspReq = state.currentTicket?.TicketNo || document.getElementById("sr_request_no")?.value || "";
       const todayInspIso = new Date().toISOString().split("T")[0];
+      const inspInDate = inst.data?.insp_incoming_date || todayInspIso;
+      const inspFiDate = inst.data?.insp_final_date || "";
       if (typeof syncTechField === "function") {
         syncTechField("insp_tech_incoming", inst.data?.tech_incoming_name || "");
         syncTechField("insp_tech_final", inst.data?.tech_final_name || "");
@@ -3842,10 +3887,10 @@ function loadInstanceDataIntoDom(inst) {
       }
       if (document.getElementById("insp_incoming_req_no")) document.getElementById("insp_incoming_req_no").value = inst.data?.insp_incoming_req_no || defInspReq;
       if (document.getElementById("insp_final_req_no")) document.getElementById("insp_final_req_no").value = inst.data?.insp_final_req_no || "";
-      if (document.getElementById("insp_incoming_date")) document.getElementById("insp_incoming_date").value = inst.data?.insp_incoming_date || todayInspIso;
-      if (document.getElementById("insp_final_date")) document.getElementById("insp_final_date").value = inst.data?.insp_final_date || "";
-      if (document.getElementById("insp_approve_incoming_date")) document.getElementById("insp_approve_incoming_date").value = inst.data?.insp_approve_incoming_date || "";
-      if (document.getElementById("insp_approve_final_date")) document.getElementById("insp_approve_final_date").value = inst.data?.insp_approve_final_date || "";
+      if (document.getElementById("insp_incoming_date")) document.getElementById("insp_incoming_date").value = inspInDate;
+      if (document.getElementById("insp_final_date")) document.getElementById("insp_final_date").value = inspFiDate;
+      if (document.getElementById("insp_approve_incoming_date")) document.getElementById("insp_approve_incoming_date").value = inst.data?.insp_approve_incoming_date || inspInDate;
+      if (document.getElementById("insp_approve_final_date")) document.getElementById("insp_approve_final_date").value = inst.data?.insp_approve_final_date || inspFiDate;
 
       // Clean inputs for fresh instance - default to '-' as requested by technician
 
@@ -4079,10 +4124,12 @@ function loadInstanceDataIntoDom(inst) {
         syncTechField("parts_incoming_approve", inst.data.parts_incoming_approve || "");
         syncTechField("parts_final_approve", inst.data.parts_final_approve || "");
       }
-      if (document.getElementById("parts_incoming_date")) document.getElementById("parts_incoming_date").value = inst.data.parts_incoming_date || inst.data.receive_date || todayIso;
-      if (document.getElementById("parts_incoming_approve_date")) document.getElementById("parts_incoming_approve_date").value = inst.data.parts_incoming_approve_date || "";
-      if (document.getElementById("parts_final_date")) document.getElementById("parts_final_date").value = inst.data.parts_final_date || "";
-      if (document.getElementById("parts_final_approve_date")) document.getElementById("parts_final_approve_date").value = inst.data.parts_final_approve_date || "";
+      const partsInDate = inst.data.parts_incoming_date || inst.data.receive_date || todayIso;
+      const partsFiDate = inst.data.parts_final_date || "";
+      if (document.getElementById("parts_incoming_date")) document.getElementById("parts_incoming_date").value = partsInDate;
+      if (document.getElementById("parts_incoming_approve_date")) document.getElementById("parts_incoming_approve_date").value = inst.data.parts_incoming_approve_date || partsInDate;
+      if (document.getElementById("parts_final_date")) document.getElementById("parts_final_date").value = partsFiDate;
+      if (document.getElementById("parts_final_approve_date")) document.getElementById("parts_final_approve_date").value = inst.data.parts_final_approve_date || partsFiDate;
 
       if (document.getElementById("toggleShowPrices") && inst.data.show_prices !== undefined) {
 
@@ -4092,11 +4139,13 @@ function loadInstanceDataIntoDom(inst) {
 
     } else {
       const defReqNo = state.currentTicket?.TicketNo || document.getElementById("sr_request_no")?.value || "";
+      const partsInDate = inst.data?.parts_incoming_date || todayIso;
+      const partsFiDate = inst.data?.parts_final_date || "";
       if (document.getElementById("parts_incoming_req_no")) document.getElementById("parts_incoming_req_no").value = inst.data?.parts_incoming_req_no || defReqNo;
-      if (document.getElementById("parts_incoming_date")) document.getElementById("parts_incoming_date").value = inst.data?.parts_incoming_date || todayIso;
-      if (document.getElementById("parts_incoming_approve_date")) document.getElementById("parts_incoming_approve_date").value = inst.data?.parts_incoming_approve_date || "";
-      if (document.getElementById("parts_final_date")) document.getElementById("parts_final_date").value = inst.data?.parts_final_date || "";
-      if (document.getElementById("parts_final_approve_date")) document.getElementById("parts_final_approve_date").value = inst.data?.parts_final_approve_date || "";
+      if (document.getElementById("parts_incoming_date")) document.getElementById("parts_incoming_date").value = partsInDate;
+      if (document.getElementById("parts_incoming_approve_date")) document.getElementById("parts_incoming_approve_date").value = inst.data?.parts_incoming_approve_date || partsInDate;
+      if (document.getElementById("parts_final_date")) document.getElementById("parts_final_date").value = partsFiDate;
+      if (document.getElementById("parts_final_approve_date")) document.getElementById("parts_final_approve_date").value = inst.data?.parts_final_approve_date || partsFiDate;
       if (document.getElementById("parts_incoming_report")) document.getElementById("parts_incoming_report").value = inst.data?.parts_incoming_report || "";
       if (document.getElementById("parts_final_report")) document.getElementById("parts_final_report").value = inst.data?.parts_final_report || "";
       if (document.getElementById("parts_final_req_no")) document.getElementById("parts_final_req_no").value = inst.data?.parts_final_req_no || "";
@@ -11858,6 +11907,7 @@ function applyDisassemblyCarryOver(matchObj) {
     d25.parts_incoming_req_no = d25.parts_incoming_req_no || matchObj.source_ticket_no;
     d25.parts_final_req_no = currentReqNo;
     d25.parts_final_date = todayIso;
+    d25.parts_final_approve_date = todayIso;
     if (!d25.parts_job_no && matchObj.job_no) d25.parts_job_no = matchObj.job_no;
     d25._carried_from_ticket = matchObj.source_ticket_no;
 
@@ -11887,6 +11937,7 @@ function applyDisassemblyCarryOver(matchObj) {
     d31.insp_incoming_req_no = d31.insp_incoming_req_no || matchObj.source_ticket_no;
     d31.insp_final_req_no = currentReqNo;
     d31.insp_final_date = todayIso;
+    d31.insp_approve_final_date = todayIso;
     d31._carried_from_ticket = matchObj.source_ticket_no;
 
     let inst31 = state.packageInstances.find(i => i.code === "FM-EPS-31" && i.pumpSetId === activePs.id);

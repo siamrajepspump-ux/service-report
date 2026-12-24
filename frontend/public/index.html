@@ -2701,7 +2701,7 @@
                 </div>
                 <div>
                   <label class="block text-slate-600 font-medium mb-1">วันที่ (Incoming) :</label>
-                  <input type="date" id="insp_incoming_date" title="วันที่ตรวจรับเข้า" class="w-full p-1.5 border rounded-lg text-xs bg-white">
+                  <input type="date" id="insp_incoming_date" onchange="syncSignoffApprovalDate('insp_incoming_date', 'insp_approve_incoming_date')" title="วันที่ตรวจรับเข้า" class="w-full p-1.5 border rounded-lg text-xs bg-white">
                 </div>
               </div>
 
@@ -2760,7 +2760,7 @@
                 </div>
                 <div>
                   <label class="block text-slate-600 font-medium mb-1">วันที่ (Final) :</label>
-                  <input type="date" id="insp_final_date" title="วันที่ตรวจส่งมอบ" class="w-full p-1.5 border rounded-lg text-xs bg-white">
+                  <input type="date" id="insp_final_date" onchange="syncSignoffApprovalDate('insp_final_date', 'insp_approve_final_date')" title="วันที่ตรวจส่งมอบ" class="w-full p-1.5 border rounded-lg text-xs bg-white">
                 </div>
               </div>
 
@@ -3154,7 +3154,7 @@
                 </div>
                 <div>
                   <label class="block text-slate-600 font-medium mb-1">วันที่ (Incoming) :</label>
-                  <input type="date" id="parts_incoming_date" class="w-full p-1.5 border rounded-lg text-xs bg-white">
+                  <input type="date" id="parts_incoming_date" onchange="syncSignoffApprovalDate('parts_incoming_date', 'parts_incoming_approve_date')" class="w-full p-1.5 border rounded-lg text-xs bg-white">
                 </div>
               </div>
 
@@ -3207,7 +3207,7 @@
                 </div>
                 <div>
                   <label class="block text-slate-600 font-medium mb-1">วันที่ (Final) :</label>
-                  <input type="date" id="parts_final_date" class="w-full p-1.5 border rounded-lg text-xs bg-white">
+                  <input type="date" id="parts_final_date" onchange="syncSignoffApprovalDate('parts_final_date', 'parts_final_approve_date')" class="w-full p-1.5 border rounded-lg text-xs bg-white">
                 </div>
               </div>
 
@@ -4767,7 +4767,7 @@
 
 
 
-  <script src="/app.js?v=20261224_v83_insp_merged_upper_lower"></script>
+  <script src="/app.js?v=20261224_v84_sync_approve_dates"></script>
   <script src="/v2/v2-enhance.js?v=20261223_prod1"></script>
 
 

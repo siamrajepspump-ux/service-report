@@ -39,14 +39,14 @@ import openpyxl
 import requests
 import base64
 
-from fastapi import FastAPI, UploadFile, File, Form, Query, HTTPException, BackgroundTasks, Body, Response
+from fastapi import FastAPI, UploadFile, File, Form, Query, HTTPException, BackgroundTasks, Body, Response, Request
 
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.gzip import GZipMiddleware
 
 from fastapi.staticfiles import StaticFiles
 
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, HTMLResponse, RedirectResponse
 
 from pydantic import BaseModel
 
@@ -3393,7 +3393,7 @@ def submit_and_generate(payload: SubmitPayload):
 
 @app.get("/api/download/{ticket_no}/{filename}")
 
-def download_pdf(ticket_no: str, filename: str, download: int = 0):
+def download_pdf(ticket_no: str, filename: str, request: Request, download: int = 0):
 
     ticket = ticket_no.strip()
 
@@ -3558,6 +3558,56 @@ def download_pdf(ticket_no: str, filename: str, download: int = 0):
                         break
 
     if not os.path.exists(file_path):
+        # Self-healing fallback when Render ephemeral disk cleared temporary PDFs after sleep/restart:
+        # Look up the permanent Google Drive PDF URL for this ticket from GAS Cloud!
+        drive_pdf_url = ""
+        try:
+            cloud_info = gas_sync.list_reports_from_gas()
+            for cr in (cloud_info.get("reports") or []):
+                if str(cr.get("ticket_no") or "").strip() == ticket:
+                    u = str(cr.get("drive_pdf_url") or "").strip()
+                    if u.startswith("http"):
+                        drive_pdf_url = u
+                    break
+        except Exception:
+            pass
+
+        is_full_pkg = filename.startswith("ALL_") or filename.startswith("FULL_PACKAGE_") or filename.startswith("SERVICE_REPORT_")
+        if drive_pdf_url and is_full_pkg:
+            return RedirectResponse(url=drive_pdf_url, status_code=302)
+
+        accept_hdr = (request.headers.get("accept") or "").lower()
+        if "text/html" in accept_hdr:
+            import html as _html
+            safe_ticket = _html.escape(ticket)
+            drive_btn_html = ""
+            if drive_pdf_url:
+                safe_drive = _html.escape(drive_pdf_url, quote=True)
+                drive_btn_html = f"""
+                <a href="{safe_drive}" style="display:block;width:100%;box-sizing:border-box;background:#059669;color:#fff;text-decoration:none;font-weight:700;padding:13px 16px;border-radius:12px;margin-bottom:10px;font-size:15px;">
+                  เปิดไฟล์ PDF ถาวรบน Google Drive
+                </a>
+                """
+            html_body = f"""<!DOCTYPE html>
+<html lang="th"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ไฟล์ PDF ชั่วคราวหมดอายุ — Siamraj Service Report</title></head>
+<body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0f172a;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;padding:20px;box-sizing:border-box;">
+  <div style="background:#fff;border-radius:20px;max-width:420px;width:100%;padding:28px 22px;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,0.35);">
+    <div style="width:54px;height:54px;border-radius:50%;background:#fef2f2;color:#dc2626;display:flex;align-items:center;justify-content:center;margin:0 auto 14px;font-size:26px;font-weight:800;">!</div>
+    <h1 style="margin:0 0 8px;font-size:18px;color:#0f172a;">ลิงก์ไฟล์ PDF ชั่วคราวหมดอายุแล้ว</h1>
+    <p style="margin:0 0 18px;font-size:13.5px;line-height:1.6;color:#475569;">
+      ไฟล์ชั่วคราวบนเซิร์ฟเวอร์ถูกเคลียร์อัตโนมัติเมื่อไม่ได้ใช้งานข้ามคืน<br>
+      <strong style="color:#0f172a;">ข้อมูลใบงานเลขที่ {safe_ticket} ยังอยู่ครบปลอดภัยครับ</strong><br>
+      สามารถเปิดจาก Google Drive หรือเข้าแอปเพื่อกดส่งออก PDF ใหม่ได้ทันที
+    </p>
+    {drive_btn_html}
+    <a href="/" style="display:block;width:100%;box-sizing:border-box;background:#b91c1c;color:#fff;text-decoration:none;font-weight:700;padding:13px 16px;border-radius:12px;font-size:15px;">
+      เปิดแอป Siamraj Service Report
+    </a>
+  </div>
+</body></html>"""
+            return HTMLResponse(content=html_body, status_code=404)
+
         raise HTTPException(status_code=404, detail="Requested file not found")
 
     # Determine safe and user-friendly download filename: "{RequestNo} {Customer} {Detail}.pdf"
